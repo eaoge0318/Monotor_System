@@ -1,0 +1,1270 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <title>報表彙總</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif;
+      background: #f2f3f8; color: #222;
+      height: 100vh; overflow: hidden; display: flex; padding: 16px;
+    }
+
+    .panel {
+      flex: 1; background: #fff; border-radius: 12px;
+      box-shadow: 0 2px 12px rgba(0,0,0,.08);
+      display: flex; flex-direction: column; overflow: hidden; min-width: 0;
+    }
+
+    /* ── Page header ── */
+    .page-header {
+      display: flex; align-items: center; gap: 10px;
+      padding: 12px 20px; border-bottom: 1px solid #e8e9f0; flex-shrink: 0;
+    }
+    .page-icon { font-size: 20px; }
+    .page-title { font-size: 17px; font-weight: 700; color: #222; }
+
+    /* ── Time bar ── */
+    .time-bar {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      padding: 9px 20px; border-bottom: 1px solid #e8e9f0; flex-shrink: 0;
+      background: #fafafa;
+    }
+    .preset-btn {
+      padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 600;
+      border: 1px solid #d0d3e0; background: #fff; color: #555;
+      cursor: pointer; transition: all .12s; font-family: inherit;
+    }
+    .preset-btn:hover { background: #f0eeff; border-color: #a78bfa; color: #6c47ff; }
+    .preset-btn.active { background: #6c47ff; border-color: #6c47ff; color: #fff; }
+    .time-sep { color: #ccc; font-size: 11px; margin: 0 2px; }
+    .time-input {
+      padding: 4px 8px; border: 1px solid #d0d3e0; border-radius: 6px;
+      font-size: 12px; color: #333; background: #fff; outline: none; font-family: inherit;
+    }
+    .time-input:focus { border-color: #6c47ff; }
+    .time-bar .spacer { flex: 1; }
+    #loading-badge { font-size: 11px; color: #6c47ff; display: none; align-items: center; gap: 5px; }
+    .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid #e0e0f0; border-top-color: #6c47ff; border-radius: 50%; animation: spin .7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Toolbar ── */
+    .toolbar {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+      padding: 10px 20px; border-bottom: 1px solid #e8e9f0; flex-shrink: 0; position: relative;
+    }
+    .btn {
+      padding: 6px 14px; border-radius: 6px; font-size: 12px;
+      cursor: pointer; border: none; font-family: inherit; transition: background .12s;
+    }
+    .btn-outline { background:#fff; border:1px solid #d0d3e0; color:#444; }
+    .btn-outline:hover { background:#f5f5f8; }
+    .btn-ghost   { background:none; border:none; color:#666; }
+    .btn-ghost:hover { color:#333; }
+    .btn-primary { background:#6c47ff; color:#fff; }
+    .btn-primary:hover { background:#5a39e0; }
+    .btn-cancel  { background:#fff; border:1px solid #d0d3e0; color:#555; }
+
+    .filter-tag {
+      display: inline-flex; align-items: center; gap: 5px;
+      background: #eef2ff; border: 1px solid #c7d2fe; color: #4338ca;
+      border-radius: 20px; padding: 3px 10px 3px 12px; font-size: 12px;
+    }
+    .filter-tag .remove { cursor: pointer; font-size: 13px; color: #818cf8; line-height: 1; }
+    .filter-tag .remove:hover { color: #dc2626; }
+
+    .popover-wrap { position: relative; display: inline-block; }
+    .popover {
+      display: none; position: absolute; top: calc(100% + 8px); left: 0; z-index: 100;
+      background: #fff; border: 1px solid #e0e0ea; border-radius: 10px;
+      box-shadow: 0 8px 24px rgba(0,0,0,.12); padding: 18px 18px 14px; width: 320px;
+      flex-direction: column; gap: 14px;
+    }
+    .popover.open { display: flex; }
+    .popover-row { display: flex; flex-direction: column; gap: 6px; }
+    .popover-label { font-size: 12px; font-weight: 600; color: #555; }
+    .popover select, .popover input[type="text"] {
+      width: 100%; padding: 8px 12px; border: 1px solid #d0d3e0; border-radius: 7px;
+      font-size: 13px; font-family: inherit; color: #333; background: #fff; outline: none;
+    }
+    .popover select:focus, .popover input[type="text"]:focus { border-color: #6c47ff; }
+    .select-wrap { position: relative; }
+    .select-wrap::after {
+      content: '▼'; position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+      font-size: 10px; color: #888; pointer-events: none;
+    }
+    .checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #444; cursor: pointer; }
+    .checkbox-row input[type="checkbox"] { width: 16px; height: 16px; accent-color: #6c47ff; cursor: pointer; }
+    .popover-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; border-top: 1px solid #f0f0f5; }
+
+    /* ── Content ── */
+    .content { display: flex; flex: 1; overflow: hidden; padding: 16px; gap: 14px; }
+    .table-panel {
+      flex: 1; background: #fff; border-radius: 10px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.06); overflow: hidden; display: flex; flex-direction: column;
+    }
+    .table-scroll { flex: 1; overflow: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead th {
+      background: #fafafa; color: #666; font-weight: 600;
+      padding: 11px 16px; text-align: left; border-bottom: 1px solid #e8e9f0;
+      position: sticky; top: 0; z-index: 1; white-space: nowrap;
+      cursor: pointer; user-select: none;
+    }
+    thead th:hover { color: #6c47ff; }
+    thead th .sort-arrow { margin-left: 4px; opacity: 0.4; font-size: 10px; }
+    thead th.sort-asc .sort-arrow,
+    thead th.sort-desc .sort-arrow { opacity: 1; color: #6c47ff; }
+    thead th.col-cd { background: #fffde7; }
+    thead th.col-md { background: #f0fdf4; }
+    td.md-val { background: #f0fdf4; font-weight: 700; color: #166534; }
+    tbody td { padding: 9px 16px; border-bottom: 1px solid #f4f4f8; color: #333; }
+    tbody tr { cursor: pointer; transition: background .1s; }
+    tbody tr:hover    { background: #f5f2ff; }
+    tbody tr.selected { background: #ede8ff; }
+    td.cd-val { background: #fffde7; font-weight: 700; color: #b07800; }
+    .ok   { color: #2da44e; font-weight: 600; }
+    .warn { color: #d97706; font-weight: 600; }
+    .bad  { color: #dc2626; font-weight: 600; }
+    .empty-msg { text-align: center; padding: 40px; color: #aaa; font-size: 13px; }
+
+    /* ── Resize handle ── */
+    .resize-handle {
+      width: 6px; flex-shrink: 0; cursor: col-resize; border-radius: 3px;
+      background: transparent; transition: background .15s; display: none; align-self: stretch;
+    }
+    .resize-handle:hover, .resize-handle.dragging { background: #c7c7d8; }
+    .resize-handle.visible { display: block; }
+
+    /* ── Detail panel ── */
+    .detail-panel {
+      width: 480px; flex-shrink: 0; background: #fff; border-radius: 10px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.06); display: none; flex-direction: column; overflow: hidden;
+    }
+    .detail-panel.open { display: flex; }
+    .detail-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 13px 16px; border-bottom: 1px solid #e8e9f0; flex-shrink: 0; background: #fafafa;
+    }
+    .detail-header h3 { font-size: 14px; font-weight: 700; }
+    .close-btn { background: none; border: none; font-size: 15px; cursor: pointer; color: #999; padding: 3px 7px; border-radius: 4px; }
+    .close-btn:hover { background: #f0f0f5; }
+    .detail-body { padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+    .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .card { background: #f7f8fc; border-radius: 8px; padding: 10px 12px; }
+    .card .lbl  { font-size: 10px; color: #999; margin-bottom: 3px; }
+    .card .val  { font-size: 20px; font-weight: 700; color: #222; }
+    .card .unit { font-size: 10px; color: #bbb; margin-left: 2px; }
+    .card.purple .val { color: #6c47ff; }
+    .card.green  .val { color: #2da44e; }
+    .card.yellow .val { color: #d97706; }
+    .card.red    .val { color: #dc2626; }
+    .chart-box { background: #f7f8fc; border-radius: 8px; padding: 12px; }
+    .chart-title { font-size: 12px; font-weight: 600; color: #555; margin-bottom: 8px; }
+    canvas { display: block; width: 100% !important; }
+
+    /* ── Trend modal ── */
+    .trend-overlay {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45);
+      z-index: 200; align-items: center; justify-content: center;
+    }
+    .trend-overlay.open { display: flex; }
+    .trend-modal {
+      background: #fff; border-radius: 14px; box-shadow: 0 8px 40px rgba(0,0,0,.2);
+      display: flex; flex-direction: column; width: 90vw; max-width: 1000px;
+      max-height: 85vh; overflow: hidden;
+    }
+    .trend-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 20px; border-bottom: 1px solid #e8e9f0; flex-shrink: 0;
+    }
+    .trend-header h3 { font-size: 15px; font-weight: 700; }
+    .trend-xmode {
+      display: flex; align-items: center; gap: 6px; font-size: 12px; color: #555;
+    }
+    .trend-xmode label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+    .trend-body { flex: 1; overflow: auto; padding: 16px 20px; }
+    #trend-canvas { display: block; width: 100%; }
+
+    /* ── No config ── */
+    .no-config {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 12px; height: 100%; color: #94a3b8; font-size: 13px;
+    }
+    .no-config .icon { font-size: 36px; }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-thumb { background: #d8d9e4; border-radius: 4px; }
+  </style>
+</head>
+<body>
+<div class="panel">
+
+  <!-- Page header -->
+  <div class="page-header">
+    <span class="page-icon">💧</span>
+    <h1 class="page-title">水分 2-sigma</h1>
+    <div id="config-btns" style="display:flex;gap:6px;margin-left:16px;flex-wrap:wrap;"></div>
+    <div style="flex:1;"></div>
+    <button class="btn btn-outline" onclick="openDbSettings()" style="font-size:12px;display:inline-flex;align-items:center;gap:5px;">🗄️ 資料庫設定</button>
+  </div>
+
+  <!-- Time bar -->
+  <div class="time-bar">
+    <button class="preset-btn active" onclick="setPreset(this,24)">最近24小時</button>
+    <button class="preset-btn" onclick="setPreset(this,168)">最近7天</button>
+    <button class="preset-btn" onclick="setPresetDay(this,0)">昨天</button>
+    <button class="preset-btn" onclick="setPresetDayRange(this,3)">前三天</button>
+    <span class="time-sep">|</span>
+    <input class="time-input" type="datetime-local" id="time-start" step="1" />
+    <span class="time-sep">至</span>
+    <input class="time-input" type="datetime-local" id="time-end" step="1" />
+    <input type="hidden" id="config-selector" value="" />
+    <button class="btn btn-primary" onclick="loadData()" style="padding:5px 14px;font-size:12px;">🔍 查詢</button>
+    <div class="spacer"></div>
+    <div id="loading-badge" style="display:none;align-items:center;gap:5px;font-size:11px;color:#6c47ff;">
+      <span class="spinner"></span> 載入中…
+    </div>
+    <button class="btn btn-outline" onclick="openMoistureCfg()" style="font-size:12px;display:inline-flex;align-items:center;gap:4px;">⚙ 資料設定</button>
+  </div>
+
+  <!-- Toolbar -->
+  <div class="toolbar" id="toolbar">
+    <div class="popover-wrap">
+      <button class="btn btn-outline" id="btn-filter">+ 篩選條件</button>
+      <div class="popover" id="filter-popover">
+        <div class="popover-row">
+          <div class="popover-label">選擇欄位</div>
+          <div class="select-wrap">
+            <select id="filter-col">
+              <option value="">選擇欄位...</option>
+              <option value="machine">紙機</option>
+              <option value="type">紙別</option>
+              <option value="weight">基重</option>
+              <option value="roll">原紙號碼</option>
+              <option value="cdAvg">CD向平均值</option>
+              <option value="cd2s">CD向水分 2σ</option>
+              <option value="md2s">MD向水分 2σ</option>
+            </select>
+          </div>
+        </div>
+        <div class="popover-row">
+          <div class="popover-label">搜尋關鍵字</div>
+          <input type="text" id="filter-kw" placeholder="輸入文字..." />
+          <select id="filter-kw-select" style="display:none;width:100%;padding:8px 12px;border:1px solid #d0d3e0;border-radius:7px;font-size:13px;font-family:inherit;color:#333;background:#fff;outline:none;">
+            <option value="">— 選擇 —</option>
+          </select>
+        </div>
+        <label class="checkbox-row">
+          <input type="checkbox" id="filter-excl" />
+          排除空白值 (Exclude Empty)
+        </label>
+        <div class="popover-actions">
+          <button class="btn btn-cancel" id="btn-cancel">取消</button>
+          <button class="btn btn-primary" id="btn-apply">新增篩選</button>
+        </div>
+      </div>
+    </div>
+    <button class="btn btn-ghost" id="btn-reset">重設</button>
+    <div id="filter-tags" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;flex:1"></div>
+    <button class="btn btn-outline" onclick="openTrendChart()" style="margin-left:auto;flex-shrink:0;font-size:12px;display:inline-flex;align-items:center;gap:4px;">📈 繪製CD/MD</button>
+    <button class="btn btn-outline" id="btn-csv" style="flex-shrink:0">⬇ 下載 CSV</button>
+  </div>
+
+  <!-- Content -->
+  <div class="content">
+    <div class="table-panel">
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th data-col="machine">紙機<span class="sort-arrow">▲</span></th>
+              <th data-col="type">紙別<span class="sort-arrow">▲</span></th>
+              <th data-col="weight">基重<span class="sort-arrow">▲</span></th>
+              <th data-col="roll">原紙號碼<span class="sort-arrow">▲</span></th>
+              <th data-col="cdAvg" class="col-cd">CD向平均值<span class="sort-arrow">▲</span></th>
+              <th data-col="cd2s" class="col-cd">CD向水分 2σ<span class="sort-arrow">▲</span></th>
+              <th data-col="ms_avg" class="col-md">MD水分平均值<span class="sort-arrow">▲</span></th>
+              <th data-col="ms_2s" class="col-md">MD水分 2σ<span class="sort-arrow">▲</span></th>
+            </tr>
+          </thead>
+          <tbody id="data-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="resize-handle" id="resize-handle"></div>
+    <div class="detail-panel" id="detail-panel">
+      <div class="detail-header">
+        <h3 id="detail-title">詳細資料</h3>
+        <button class="close-btn" id="close-btn">✕</button>
+      </div>
+      <div class="detail-body">
+        <div class="chart-box">
+          <div class="chart-title">CD 向水分分佈</div>
+          <canvas id="chart" style="width:100%;height:150px;display:block"></canvas>
+        </div>
+        <div class="chart-box" id="md-chart-box" style="display:none">
+          <div class="chart-title">MD 向水分（每分鐘平均）</div>
+          <canvas id="md-chart" style="width:100%;height:160px;display:block"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+<!-- Trend chart modal -->
+<div class="trend-overlay" id="trend-overlay" onclick="closeTrendChart(event)">
+  <div class="trend-modal" onclick="event.stopPropagation()">
+    <div class="trend-header">
+      <h3>📈 CD/MD 水分 2σ 趨勢</h3>
+      <div class="trend-xmode">
+        X 軸：
+        <label><input type="radio" name="xmode" value="index" onchange="drawTrend()"> Index</label>
+        <label><input type="radio" name="xmode" value="roll" checked onchange="drawTrend()"> 卷號</label>
+        <label><input type="radio" name="xmode" value="time" onchange="drawTrend()"> Time</label>
+      </div>
+      <button class="close-btn" onclick="closeTrendChart()">✕</button>
+    </div>
+    <div class="trend-body">
+      <canvas id="trend-canvas" height="400"></canvas>
+    </div>
+  </div>
+</div>
+
+</div>
+
+<script>
+function openDbSettings() {
+  window.open('db_query.html', 'db_settings',
+    'width=1280,height=820,resizable=yes,scrollbars=yes,status=no,toolbar=no,menubar=no');
+}
+
+function openMoistureCfg() {
+  window.open('moisture_config.html', 'moisture_cfg',
+    'width=720,height=700,resizable=yes,scrollbars=yes,status=no,toolbar=no,menubar=no');
+}
+
+
+// ── Data ──────────────────────────────────────────────────────────────────
+let DATA = [];
+let _cfgExists = false;
+let sortCol = null, sortAsc = true;
+let EXTRA_COLS = []; // dynamically detected extra column names
+let CFG_EXTRA_ORDER = []; // ordered aliases from config (source 0 extra_columns)
+let CHART_RANGE = { cd: { min: null, max: null }, md: { min: null, max: null } };
+
+// Keys that are already shown in fixed columns or are internal — never add dynamically
+const FIXED_KEYS = new Set([
+  'roll','start_time','end_time','cdAvg','cd2s','cd_matrix','ms_avg','ms_2s','ms_matrix',
+  'machine','type','weight','紙機','紙別','基重','原紙號碼'
+]);
+
+const COL_LABELS = {
+  machine:'紙機', type:'紙別', weight:'基重',
+  roll:'原紙號碼', cdAvg:'CD向平均值', cd2s:'CD向水分 2σ', md2s:'MD向水分 2σ'
+};
+
+// ── Time range ────────────────────────────────────────────────────────────
+function fmtLocal(d) {
+  const p = n => String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+function setPreset(btn, hours) {
+  document.querySelectorAll('.preset-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  const end=new Date(), start=new Date(end-hours*3600000);
+  document.getElementById('time-start').value=fmtLocal(start);
+  document.getElementById('time-end').value=fmtLocal(end);
+}
+
+// daysAgo=0 → 昨天, daysAgo=-1 → 前天
+function setPresetDay(btn, daysAgo) {
+  document.querySelectorAll('.preset-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  const today = new Date(); today.setHours(0,0,0,0);
+  const end   = new Date(today.getTime() + (daysAgo + 1) * 86400000);
+  const start = new Date(today.getTime() +  daysAgo      * 86400000);
+  document.getElementById('time-start').value=fmtLocal(start);
+  document.getElementById('time-end').value=fmtLocal(end);
+}
+
+// days=3 → 3天前00:00 ~ 今天00:00
+function setPresetDayRange(btn, days) {
+  document.querySelectorAll('.preset-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  const today = new Date(); today.setHours(0,0,0,0);
+  const end   = new Date(today);
+  const start = new Date(today.getTime() - days * 86400000);
+  document.getElementById('time-start').value=fmtLocal(start);
+  document.getElementById('time-end').value=fmtLocal(end);
+}
+
+['time-start','time-end'].forEach(id=>{
+  document.getElementById(id).addEventListener('change',()=>{
+    document.querySelectorAll('.preset-btn').forEach(b=>b.classList.remove('active'));
+  });
+});
+
+function initTimeRange() {
+  const end=new Date(), start=new Date(end-24*3600000);
+  document.getElementById('time-start').value=fmtLocal(start);
+  document.getElementById('time-end').value=fmtLocal(end);
+}
+
+// ── Fetch data ────────────────────────────────────────────────────────────
+async function loadData() {
+  const start=document.getElementById('time-start').value;
+  const end=document.getElementById('time-end').value;
+  if (!start||!end) { alert('請選擇時間範圍'); return; }
+
+  setLoading(true);
+  try {
+    const config_id = document.getElementById('config-selector').value || '';
+    const r=await fetch('/api/moisture/query',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({start, end, config_id})
+    });
+    const d=await r.json();
+    if (d.error) throw new Error(d.error);
+    DATA = d.rows;
+    window._MD = null;
+    if (!DATA.length) closeDetailPanel();
+    detectExtraCols(DATA);
+    rebuildHeaders();
+    renderTable();
+  } catch(e) {
+    renderError(e.message);
+  } finally { setLoading(false); }
+}
+
+function setLoading(on) {
+  document.getElementById('loading-badge').style.display=on?'inline-flex':'none';
+}
+function renderNoConfig() {
+  document.getElementById('data-tbody').innerHTML=`<tr><td colspan="${totalCols()}">
+    <div class="no-config">
+      <div class="icon">⚙️</div>
+      <div>尚未設定資料來源，請點擊右上角「⚙ 資料設定」</div>
+    </div></td></tr>`;
+}
+function renderError(msg) {
+  document.getElementById('data-tbody').innerHTML=
+    `<tr><td colspan="${totalCols()}" class="empty-msg" style="color:#dc2626;">❌ ${msg}</td></tr>`;
+}
+
+// ── Filter ────────────────────────────────────────────────────────────────
+let filters=[];
+
+function getColVal(d, col) {
+  if (col==='machine') return d.machine ?? d['紙機'] ?? null;
+  if (col==='type')    return d.type    ?? d['紙別'] ?? null;
+  if (col==='weight')  return d.weight  ?? d['基重'] ?? null;
+  if (col==='roll')    return d.roll    ?? null;
+  return d[col] ?? null;
+}
+
+function applyFilters(data) {
+  return data.filter(d=>filters.every(f=>{
+    const val=getColVal(d, f.col);
+    if (f.exclEmpty&&(val===null||val===undefined||val==='')) return false;
+    if (f.kw&&!String(val??'').toLowerCase().includes(f.kw.toLowerCase())) return false;
+    return true;
+  }));
+}
+
+// ── Detect extra columns from data ───────────────────────────────────────
+function detectExtraCols(rows) {
+  const seen = new Set();
+  rows.forEach(r => Object.keys(r).forEach(k => { if (!FIXED_KEYS.has(k)) seen.add(k); }));
+  // Respect config order for known aliases; append any unexpected extras at the end
+  const ordered = CFG_EXTRA_ORDER.filter(k => seen.has(k));
+  seen.forEach(k => { if (!ordered.includes(k)) ordered.push(k); });
+  EXTRA_COLS = ordered;
+}
+
+// ── Rebuild <thead> with dynamic extra columns ────────────────────────────
+function rebuildHeaders() {
+  const tr = document.querySelector('thead tr');
+  tr.querySelectorAll('th.col-extra').forEach(th => th.remove());
+  // 插入到 CD向平均值 之前，順序才會正確
+  const cdTh = tr.querySelector('th[data-col="cdAvg"]');
+  EXTRA_COLS.forEach(key => {
+    const th = document.createElement('th');
+    th.dataset.col = key;
+    th.className = 'col-extra';
+    th.innerHTML = `${key}<span class="sort-arrow">▲</span>`;
+    cdTh.insertAdjacentElement('beforebegin', th);
+  });
+}
+
+// ── Sort — event delegation so it works for dynamic headers ──────────────
+document.querySelector('thead').addEventListener('click', e => {
+  const th = e.target.closest('th[data-col]');
+  if (!th) return;
+  const col = th.dataset.col;
+  if (sortCol === col) { sortAsc = !sortAsc; }
+  else { sortCol = col; sortAsc = true; }
+  document.querySelectorAll('thead th[data-col]').forEach(h => {
+    h.classList.remove('sort-asc','sort-desc');
+    h.querySelector('.sort-arrow').textContent = '▲';
+  });
+  th.classList.add(sortAsc ? 'sort-asc' : 'sort-desc');
+  th.querySelector('.sort-arrow').textContent = sortAsc ? '▲' : '▼';
+  renderTable();
+});
+
+function sortRows(rows) {
+  if (!sortCol) return rows;
+  return [...rows].sort((a, b) => {
+    let av = getColVal(a, sortCol), bv = getColVal(b, sortCol);
+    if (sortCol === 'ms_avg')  { av = toNum(a.ms_avg); bv = toNum(b.ms_avg); }
+    if (sortCol === 'ms_2s')   { av = toNum(a.ms_2s); bv = toNum(b.ms_2s); }
+    const an = toNum(av), bn = toNum(bv);
+    if (an !== null && bn !== null) return sortAsc ? an - bn : bn - an;
+    const as = String(av ?? ''), bs = String(bv ?? '');
+    const da = Date.parse(as.replace(' ', 'T')), db = Date.parse(bs.replace(' ', 'T'));
+    if (!isNaN(da) && !isNaN(db)) return sortAsc ? da - db : db - da;
+    return sortAsc ? as.localeCompare(bs, 'zh-TW') : bs.localeCompare(as, 'zh-TW');
+  });
+}
+
+// ── Render table ──────────────────────────────────────────────────────────
+let selectedTr=null;
+let selectedIdx=-1; // index in current sorted+filtered rows
+
+function totalCols() { return 8 + EXTRA_COLS.length; }
+
+function renderTable() {
+  const tbody=document.getElementById('data-tbody');
+  tbody.innerHTML='';
+  const rows=sortRows(applyFilters(DATA));
+  if (!rows.length) {
+    tbody.innerHTML=`<tr><td colspan="${totalCols()}" class="empty-msg">無符合條件的資料</td></tr>`; return;
+  }
+  rows.forEach((d,i)=>{
+    const tr=document.createElement('tr');
+    const cdAvgV=toNum(d.cdAvg), cd2sV=toNum(d.cd2s);
+    const msAvg=toNum(d.ms_avg), ms2s=toNum(d.ms_2s);
+    const extraCells = EXTRA_COLS.map(k => `<td>${d[k]??'—'}</td>`).join('');
+    tr.innerHTML=`
+      <td>${d.machine??d['紙機']??'—'}</td>
+      <td>${d.type??d['紙別']??'—'}</td>
+      <td>${d.weight??d['基重']??'—'}</td>
+      <td>${d.roll??'—'}</td>
+      ${extraCells}
+      <td class="cd-val">${cdAvgV!==null?cdAvgV.toFixed(3):'—'}</td>
+      <td class="${sigmaClass(cd2sV)}">${cd2sV!==null?cd2sV.toFixed(3):'—'}</td>
+      <td class="md-val">${msAvg!==null?msAvg.toFixed(3):'—'}</td>
+      <td class="${sigmaClass(ms2s)}">${ms2s!==null?ms2s.toFixed(3):'—'}</td>`;
+    tr.addEventListener('click',()=>openDetail(d,tr,i));
+    tbody.appendChild(tr);
+  });
+}
+
+function toNum(v) {
+  if (v===null||v===undefined||v==='') return null;
+  const n=Number(v); return isNaN(n)?null:n;
+}
+
+// ── Filter tags ───────────────────────────────────────────────────────────
+function renderTags() {
+  const wrap=document.getElementById('filter-tags'); wrap.innerHTML='';
+  filters.forEach((f,i)=>{
+    const parts=[]; if(f.kw)parts.push(`"${f.kw}"`); if(f.exclEmpty)parts.push('排除空值');
+    const label=`${COL_LABELS[f.col]||f.col}${parts.length?': '+parts.join(', '):''}`;
+    const tag=document.createElement('span'); tag.className='filter-tag';
+    tag.innerHTML=`${label} <span class="remove" data-i="${i}">✕</span>`;
+    tag.querySelector('.remove').addEventListener('click',()=>{ filters.splice(i,1); renderTags(); renderTable(); });
+    wrap.appendChild(tag);
+  });
+}
+
+const popover=document.getElementById('filter-popover');
+document.getElementById('btn-filter').addEventListener('click',e=>{ e.stopPropagation(); popover.classList.toggle('open'); });
+document.addEventListener('click',e=>{ if(!popover.contains(e.target)&&e.target.id!=='btn-filter') popover.classList.remove('open'); });
+document.getElementById('btn-cancel').addEventListener('click',()=>{ popover.classList.remove('open'); resetPopover(); });
+document.getElementById('filter-col').addEventListener('change', () => {
+  const col = document.getElementById('filter-col').value;
+  const kwInput  = document.getElementById('filter-kw');
+  const kwSelect = document.getElementById('filter-kw-select');
+  if (!col) { kwInput.style.display='block'; kwSelect.style.display='none'; return; }
+  const getVal = d => {
+    if (col==='machine') return d.machine ?? d['紙機'] ?? null;
+    if (col==='type')    return d.type    ?? d['紙別'] ?? null;
+    if (col==='weight')  return d.weight  ?? d['基重'] ?? null;
+    if (col==='roll')    return d.roll    ?? null;
+    return d[col] ?? null;
+  };
+  const vals = [...new Set(DATA.map(getVal).filter(v => v != null))].sort((a,b)=>String(a).localeCompare(String(b),'zh-TW',{numeric:true}));
+  if (vals.length <= 100) {
+    kwSelect.innerHTML = '<option value="">— 選擇 —</option>' + vals.map(v => `<option value="${v}">${v}</option>`).join('');
+    kwInput.style.display  = 'none';
+    kwSelect.style.display = 'block';
+  } else {
+    kwInput.value = '';
+    kwInput.style.display  = 'block';
+    kwSelect.style.display = 'none';
+  }
+});
+
+document.getElementById('btn-apply').addEventListener('click',()=>{
+  const col=document.getElementById('filter-col').value;
+  const kwSelect = document.getElementById('filter-kw-select');
+  const kw = kwSelect.style.display !== 'none'
+    ? kwSelect.value
+    : document.getElementById('filter-kw').value.trim();
+  const excl=document.getElementById('filter-excl').checked;
+  if(!col){document.getElementById('filter-col').focus();return;}
+  filters.push({col,kw,exclEmpty:excl}); renderTags(); renderTable();
+  popover.classList.remove('open'); resetPopover();
+});
+document.getElementById('btn-reset').addEventListener('click',()=>{ filters=[]; renderTags(); renderTable(); });
+
+document.getElementById('btn-csv').addEventListener('click', () => {
+  const rows = sortRows(applyFilters(DATA));
+  if (!rows.length) { alert('沒有資料可下載'); return; }
+
+  const fixedCols = ['紙機','紙別','基重','原紙號碼'];
+  const extraCols = EXTRA_COLS;
+  const dataCols  = ['CD向平均值','CD向水分2σ','MD水分平均值','MD水分2σ'];
+  const headers   = [...fixedCols, ...extraCols, ...dataCols];
+
+  const escape = v => {
+    if (v == null) return '';
+    const s = String(v);
+    return s.includes(',') || s.includes('"') || s.includes('\n')
+      ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+
+  const lines = [headers.join(',')];
+  rows.forEach(r => {
+    const row = [
+      r.machine ?? r['紙機'] ?? '',
+      r.type     ?? r['紙別'] ?? '',
+      r.weight   ?? r['基重'] ?? '',
+      r.roll      ?? '',
+      ...extraCols.map(k => r[k] ?? ''),
+      r.cdAvg  != null ? r.cdAvg  : '',
+      r.cd2s   != null ? r.cd2s   : '',
+      r.ms_avg != null ? r.ms_avg : '',
+      r.ms_2s  != null ? r.ms_2s  : '',
+    ];
+    lines.push(row.map(escape).join(','));
+  });
+
+  const bom  = '﻿';
+  const blob = new Blob([bom + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url;
+  a.download = `moisture_${new Date().toISOString().slice(0,16).replace(/[T:]/g,'-')}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+function resetPopover() {
+  document.getElementById('filter-col').value='';
+  document.getElementById('filter-kw').value='';
+  document.getElementById('filter-kw-select').innerHTML='<option value="">— 選擇 —</option>';
+  document.getElementById('filter-kw-select').style.display='none';
+  document.getElementById('filter-kw').style.display='block';
+  document.getElementById('filter-excl').checked=false;
+}
+
+// ── Detail panel ──────────────────────────────────────────────────────────
+function openDetail(d, tr, idx) {
+  if(selectedTr)selectedTr.classList.remove('selected');
+  selectedTr=tr; tr.classList.add('selected');
+  if(idx !== undefined) selectedIdx = idx;
+  tr.scrollIntoView({ block: 'nearest' });
+  const cdAvgV=toNum(d.cdAvg);
+  document.getElementById('detail-title').textContent=`原紙號碼 ${d.roll??'—'}`;
+  document.getElementById('detail-panel').classList.add('open');
+  document.getElementById('resize-handle').classList.add('visible');
+  const cdBox = document.getElementById('chart').parentElement;
+  if(d.cd_matrix && d.cd_matrix.length) {
+    cdBox.style.display='';
+    document.getElementById('chart')._currentData = d;
+    drawChart(d);
+  } else cdBox.style.display='none';
+  const mdBox = document.getElementById('md-chart-box');
+  if(d.ms_matrix && d.ms_matrix.length) {
+    mdBox.style.display='';
+    document.getElementById('md-chart')._currentData = d;
+    drawMdChart(d);
+  } else mdBox.style.display='none';
+}
+
+function closeDetailPanel() {
+  document.getElementById('detail-panel').classList.remove('open');
+  document.getElementById('resize-handle').classList.remove('visible');
+  if(selectedTr){selectedTr.classList.remove('selected');selectedTr=null;}
+  selectedIdx=-1;
+  _cdState=null; _mdState=null;
+}
+document.getElementById('close-btn').addEventListener('click', closeDetailPanel);
+
+// ── Resize handle drag ─────────────────────────────────────────────────────
+(()=>{
+  const handle  = document.getElementById('resize-handle');
+  const panel   = document.getElementById('detail-panel');
+  let dragging  = false, startX = 0, startW = 0;
+
+  handle.addEventListener('mousedown', e => {
+    dragging = true; startX = e.clientX; startW = panel.offsetWidth;
+    handle.classList.add('dragging');
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    e.preventDefault();
+  });
+
+  document.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    const delta = startX - e.clientX;           // drag left = panel grows
+    const newW  = Math.max(320, Math.min(900, startW + delta));
+    panel.style.width = newW + 'px';
+  });
+
+  document.addEventListener('mouseup', () => {
+    if (!dragging) return;
+    dragging = false;
+    handle.classList.remove('dragging');
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+    // redraw charts at new size
+    if (_cdState) drawChart(_cdState.canvas._currentData);
+    if (_mdState) drawMdChart(_mdState.canvas._currentData);
+  });
+})();
+
+document.addEventListener('keydown', e => {
+  if(e.key!=='ArrowDown'&&e.key!=='ArrowUp') return;
+  const rows = sortRows(applyFilters(DATA));
+  if(!rows.length) return;
+  e.preventDefault();
+  const next = e.key==='ArrowDown'
+    ? Math.min(selectedIdx+1, rows.length-1)
+    : Math.max(selectedIdx-1, 0);
+  if(next===selectedIdx&&selectedIdx!==-1) return;
+  const trs = document.querySelectorAll('#data-tbody tr');
+  if(trs[next]) openDetail(rows[next], trs[next], next);
+});
+
+function sigmaClass(v){if(v===null)return '';if(v<0.95)return 'ok';if(v<1.10)return 'warn';return 'bad';}
+function cardClass(v){if(v===null)return '';if(v<0.95)return 'green';if(v<1.10)return 'yellow';return 'red';}
+
+// ── CD profile chart (position line chart) ────────────────────────────────
+let _cdState = null;
+
+function _renderCdChart(hovIdx) {
+  if (!_cdState) return;
+  const { canvas, ctx, vals, PAD, W, H, sx, sy, avg, minV, maxV, rangeV, n } = _cdState;
+  ctx.clearRect(0, 0, W, H);
+
+  // grid + Y axis
+  ctx.strokeStyle = '#e8e9f0'; ctx.lineWidth = 1;
+  ctx.fillStyle = '#999'; ctx.font = '9px Segoe UI'; ctx.textAlign = 'right';
+  const ySteps = 4;
+  for (let i = 0; i <= ySteps; i++) {
+    const v = minV + rangeV * (i / ySteps), y = sy(v);
+    ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(W - PAD.r, y); ctx.stroke();
+    ctx.fillText(v.toFixed(2), PAD.l - 3, y + 3);
+  }
+
+
+  // avg line
+  ctx.strokeStyle = '#d97706'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+  ctx.beginPath(); ctx.moveTo(PAD.l, sy(avg)); ctx.lineTo(W - PAD.r, sy(avg)); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // line
+  ctx.strokeStyle = '#6c47ff'; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  vals.forEach((v, i) => { const x=sx(i),y=sy(v); i===0?ctx.moveTo(x,y):ctx.lineTo(x,y); });
+  ctx.stroke();
+
+  // hover crosshair + tooltip
+  if (hovIdx !== null && hovIdx >= 0 && hovIdx < n) {
+    const hx = sx(hovIdx), hy = sy(vals[hovIdx]), hv = vals[hovIdx];
+    ctx.strokeStyle = 'rgba(108,71,255,0.35)'; ctx.lineWidth = 1; ctx.setLineDash([3,3]);
+    ctx.beginPath(); ctx.moveTo(hx, PAD.t); ctx.lineTo(hx, H - PAD.b); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#6c47ff';
+    ctx.beginPath(); ctx.arc(hx, hy, 3, 0, Math.PI*2); ctx.fill();
+    const label = `#${hovIdx+1}  ${hv.toFixed(4)}`;
+    ctx.font = 'bold 10px Segoe UI';
+    const tw = ctx.measureText(label).width;
+    const bw = tw + 12, bh = 20;
+    let bx = hx + 8; if (bx + bw > W - PAD.r) bx = hx - bw - 8;
+    const by = Math.max(PAD.t, hy - 10);
+    ctx.fillStyle = 'rgba(30,20,60,0.82)';
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 4); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'left';
+    ctx.fillText(label, bx + 6, by + 13);
+  }
+}
+
+function setupCanvas(canvas) {
+  const DPR = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  const W = rect.width  || canvas.offsetWidth  || 270;
+  const H = rect.height || canvas.offsetHeight || 150;
+  canvas.width  = W * DPR;
+  canvas.height = H * DPR;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(DPR, DPR);
+  return { ctx, W, H };
+}
+
+function drawChart(d) {
+  const canvas = document.getElementById('chart');
+  const { ctx, W, H } = setupCanvas(canvas);
+
+  const vals = Array.isArray(d.cd_matrix) && d.cd_matrix.length ? d.cd_matrix : null;
+  if (!vals) { ctx.clearRect(0,0,W,H); return; }
+
+  const PAD = { t: 16, r: 12, b: 8, l: 38 };
+  const cW = W - PAD.l - PAD.r, cH = H - PAD.t - PAD.b;
+  const n  = vals.length;
+  const minV   = CHART_RANGE.cd?.min ?? Math.min(...vals);
+  const maxV   = CHART_RANGE.cd?.max ?? Math.max(...vals);
+  const rangeV = maxV - minV || 0.1;
+  const sy = v => PAD.t + cH - ((v - minV) / rangeV) * cH;
+  const sx = i => PAD.l + (n <= 1 ? cW / 2 : (i / (n - 1)) * cW);
+  const avg = d.cdAvg != null ? parseFloat(d.cdAvg) : vals.reduce((a,b)=>a+b,0)/vals.length;
+
+  _cdState = { canvas, ctx, vals, PAD, W, H, sx, sy, avg, minV, maxV, rangeV, n };
+  _renderCdChart(null);
+
+  canvas._cdHoverBound && canvas.removeEventListener('mousemove', canvas._cdHoverBound);
+  canvas._cdLeaveBound && canvas.removeEventListener('mouseleave', canvas._cdLeaveBound);
+  canvas._cdHoverBound = e => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = (e.clientX - rect.left) * (W / rect.width);
+    let best = 0, bestDist = Infinity;
+    for (let i = 0; i < n; i++) { const dd = Math.abs(sx(i) - mx); if (dd < bestDist) { bestDist = dd; best = i; } }
+    _renderCdChart(best);
+  };
+  canvas._cdLeaveBound = () => _renderCdChart(null);
+  canvas.addEventListener('mousemove', canvas._cdHoverBound);
+  canvas.addEventListener('mouseleave', canvas._cdLeaveBound);
+}
+
+// ── MD detail chart (time-series per roll) ───────────────────────────────
+let _mdState = null;
+
+function _renderMdChart(hovIdx) {
+  if (!_mdState) return;
+  const { canvas, ctx, pts, times, vals, PAD, W, H, sx, sy, avg, minV, maxV, rangeV, n } = _mdState;
+  ctx.clearRect(0, 0, W, H);
+
+  // grid + Y axis labels
+  ctx.strokeStyle = '#e8e9f0'; ctx.lineWidth = 1;
+  ctx.fillStyle = '#999'; ctx.font = '9px Segoe UI'; ctx.textAlign = 'right';
+  const ySteps = 4;
+  for (let i = 0; i <= ySteps; i++) {
+    const v = minV + rangeV * (i / ySteps);
+    const y = sy(v);
+    ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(W - PAD.r, y); ctx.stroke();
+    ctx.fillText(v.toFixed(2), PAD.l - 3, y + 3);
+  }
+
+  // avg line
+  ctx.strokeStyle = '#16a34a'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+  ctx.beginPath(); ctx.moveTo(PAD.l, sy(avg)); ctx.lineTo(W - PAD.r, sy(avg)); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // line chart
+  ctx.strokeStyle = '#6c47ff'; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  pts.forEach((p, i) => { const x=sx(i),y=sy(parseFloat(p.v)); i===0?ctx.moveTo(x,y):ctx.lineTo(x,y); });
+  ctx.stroke();
+
+  // dots
+  ctx.fillStyle = '#6c47ff';
+  pts.forEach((p, i) => {
+    if (n <= 60 || i % Math.ceil(n / 60) === 0) {
+      ctx.beginPath(); ctx.arc(sx(i), sy(parseFloat(p.v)), 2, 0, Math.PI * 2); ctx.fill();
+    }
+  });
+
+  // X axis time labels (up to 5)
+  ctx.fillStyle = '#999'; ctx.font = '8px Segoe UI'; ctx.textAlign = 'center';
+  const labelCount = Math.min(5, n);
+  for (let k = 0; k < labelCount; k++) {
+    const i = Math.round(k * (n - 1) / Math.max(labelCount - 1, 1));
+    const t = times[i]; if (!t || isNaN(t)) continue;
+    const label = `${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`;
+    ctx.save(); ctx.translate(sx(i), H - PAD.b + 6); ctx.rotate(-Math.PI / 6);
+    ctx.fillText(label, 0, 0); ctx.restore();
+  }
+
+  // hover crosshair + tooltip
+  if (hovIdx !== null && hovIdx >= 0 && hovIdx < n) {
+    const hx = sx(hovIdx), hy = sy(parseFloat(pts[hovIdx].v));
+    const hv = parseFloat(pts[hovIdx].v);
+    const ht = times[hovIdx];
+
+    // vertical line
+    ctx.strokeStyle = 'rgba(108,71,255,0.35)'; ctx.lineWidth = 1; ctx.setLineDash([3,3]);
+    ctx.beginPath(); ctx.moveTo(hx, PAD.t); ctx.lineTo(hx, H - PAD.b); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // highlighted dot
+    ctx.fillStyle = '#6c47ff';
+    ctx.beginPath(); ctx.arc(hx, hy, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(hx, hy, 4, 0, Math.PI * 2); ctx.stroke();
+
+    // tooltip box
+    const timeStr = ht && !isNaN(ht)
+      ? `${String(ht.getHours()).padStart(2,'0')}:${String(ht.getMinutes()).padStart(2,'0')}`
+      : '';
+    const label = timeStr ? `${timeStr}  ${hv.toFixed(4)}` : hv.toFixed(4);
+    ctx.font = 'bold 10px Segoe UI';
+    const tw = ctx.measureText(label).width;
+    const bw = tw + 12, bh = 20;
+    let bx = hx + 8; if (bx + bw > W - PAD.r) bx = hx - bw - 8;
+    const by = Math.max(PAD.t, hy - bh / 2);
+    ctx.fillStyle = 'rgba(30,20,60,0.82)';
+    ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 4); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'left';
+    ctx.fillText(label, bx + 6, by + 13);
+  }
+}
+
+function drawMdChart(d) {
+  const canvas = document.getElementById('md-chart');
+  const { ctx, W, H } = setupCanvas(canvas);
+
+  const pts  = (d.ms_matrix || []).filter(p => p.v !== null && p.v !== undefined);
+  if (!pts.length) return;
+
+  const vals  = pts.map(p => parseFloat(p.v));
+  const times = pts.map(p => p.t ? new Date(p.t.replace(' ', 'T')) : null);
+
+  const PAD = { t: 16, r: 12, b: 44, l: 38 };
+  const cW  = W - PAD.l - PAD.r, cH = H - PAD.t - PAD.b;
+  const n   = pts.length;
+
+  const minV   = CHART_RANGE.md?.min ?? Math.min(...vals);
+  const maxV   = CHART_RANGE.md?.max ?? Math.max(...vals);
+  const rangeV = maxV - minV || 0.1;
+  const sy = v => PAD.t + cH - ((v - minV) / rangeV) * cH;
+  const sx = i => PAD.l + (n <= 1 ? cW / 2 : (i / (n - 1)) * cW);
+  const avg = d.ms_avg != null ? parseFloat(d.ms_avg) : vals.reduce((a,b)=>a+b,0)/vals.length;
+
+  _mdState = { canvas, ctx, pts, times, vals, PAD, W, H, sx, sy, avg, minV, maxV, rangeV, n };
+  _renderMdChart(null);
+
+  // attach hover once per canvas instance
+  canvas._mdHoverBound && canvas.removeEventListener('mousemove', canvas._mdHoverBound);
+  canvas._mdLeaveBound  && canvas.removeEventListener('mouseleave', canvas._mdLeaveBound);
+  canvas._mdHoverBound = e => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = (e.clientX - rect.left) * (W / rect.width);
+    // find nearest point by x
+    let best = 0, bestDist = Infinity;
+    for (let i = 0; i < n; i++) { const d = Math.abs(sx(i) - mx); if (d < bestDist) { bestDist = d; best = i; } }
+    _renderMdChart(best);
+  };
+  canvas._mdLeaveBound = () => _renderMdChart(null);
+  canvas.addEventListener('mousemove', canvas._mdHoverBound);
+  canvas.addEventListener('mouseleave', canvas._mdLeaveBound);
+}
+
+// ── Trend chart ──────────────────────────────────────────────────────────
+function openTrendChart() {
+  document.getElementById('trend-overlay').classList.add('open');
+  drawTrend();
+}
+function closeTrendChart(e) {
+  if (!e || e.target === document.getElementById('trend-overlay'))
+    document.getElementById('trend-overlay').classList.remove('open');
+}
+
+let _trendState = null;
+
+function drawTrend() {
+  const canvas = document.getElementById('trend-canvas');
+  const rows   = sortRows(applyFilters(DATA));
+  const xmode  = document.querySelector('input[name="xmode"]:checked').value;
+
+  const DPR  = window.devicePixelRatio || 1;
+  const W    = canvas.parentElement.clientWidth - 40;
+  const H    = 400;
+  canvas.style.width  = W + 'px';
+  canvas.style.height = H + 'px';
+  canvas.width  = W * DPR;
+  canvas.height = H * DPR;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(DPR, DPR);
+
+  const PAD = { t: 36, r: 20, b: 72, l: 48 };
+  const cW  = W - PAD.l - PAD.r;
+  const cH  = H - PAD.t - PAD.b;
+
+  const cdVals = rows.map(r => toNum(r.cd2s));
+  const mdVals = rows.map(r => toNum(r.ms_2s));
+  const allVals = [...cdVals, ...mdVals].filter(v => v !== null);
+
+  if (!allVals.length) {
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#aaa'; ctx.font = '13px Segoe UI'; ctx.textAlign = 'center';
+    ctx.fillText('無資料', W / 2, H / 2);
+    _trendState = null; return;
+  }
+
+  const margin = (Math.max(...allVals) - Math.min(...allVals)) * 0.08 || 0.05;
+  const minY = 0;
+  const maxY = Math.max(...allVals) + margin;
+  const sy = v => PAD.t + cH - ((v - minY) / (maxY - minY)) * cH;
+  const n   = rows.length;
+
+  const rowTimes = rows.map(r => {
+    const raw = r['開始時間'] || r.start_time || null;
+    if (!raw) return null;
+    const d = new Date(String(raw).replace(' ', 'T'));
+    return isNaN(d) ? null : d;
+  });
+  const validTimes = rowTimes.filter(t => t !== null);
+  const tMin = validTimes.length ? Math.min(...validTimes.map(t => t.getTime())) : 0;
+  const tMax = validTimes.length ? Math.max(...validTimes.map(t => t.getTime())) : 1;
+  const tRange = tMax - tMin || 1;
+
+  const sx = i => {
+    if (xmode === 'time') {
+      const t = rowTimes[i];
+      return t ? PAD.l + ((t.getTime() - tMin) / tRange) * cW : null;
+    }
+    return PAD.l + (n <= 1 ? cW / 2 : (i / (n - 1)) * cW);
+  };
+
+  const hasCd = cdVals.some(v => v !== null);
+  const hasMd = mdVals.some(v => v !== null);
+
+  _trendState = { rows, cdVals, mdVals, sx, sy, W, H, PAD, cW, cH, hasCd, hasMd, rowTimes, xmode, minY, maxY, n, DPR };
+
+  _renderTrendBase(ctx);
+}
+
+function _renderTrendBase(ctx, hovIdx) {
+  const s = _trendState; if (!s) return;
+  const { rows, cdVals, mdVals, sx, sy, W, H, PAD, cW, cH, hasCd, hasMd, rowTimes, xmode, minY, maxY, n } = s;
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Grid + Y axis
+  ctx.strokeStyle = '#e8e9f0'; ctx.lineWidth = 1;
+  ctx.fillStyle = '#999'; ctx.font = '10px Segoe UI'; ctx.textAlign = 'right';
+  const steps = 5;
+  for (let i = 0; i <= steps; i++) {
+    const v = minY + (maxY - minY) * (i / steps);
+    const y = sy(v);
+    ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(W - PAD.r, y); ctx.stroke();
+    ctx.fillText(v.toFixed(3), PAD.l - 6, y + 3);
+  }
+
+  // X labels
+  ctx.strokeStyle = '#ccc'; ctx.lineWidth = 1;
+  ctx.fillStyle = '#888'; ctx.font = '10px Segoe UI'; ctx.textAlign = 'right';
+  const drawXLabel = (x, lbl) => {
+    if (x < PAD.l || x > W - PAD.r) return;
+    ctx.beginPath(); ctx.moveTo(x, H - PAD.b); ctx.lineTo(x, H - PAD.b + 5); ctx.stroke();
+    ctx.save(); ctx.translate(x, H - PAD.b + 8); ctx.rotate(-Math.PI / 2);
+    ctx.fillText(lbl, 0, 0); ctx.restore();
+  };
+  const validTimes = rowTimes.filter(t => t !== null);
+  if (xmode === 'time' && validTimes.length) {
+    const tMin2 = Math.min(...validTimes.map(t => t.getTime()));
+    const tMax2 = Math.max(...validTimes.map(t => t.getTime()));
+    const tRange2 = tMax2 - tMin2 || 1;
+    const labelCount = Math.min(12, n);
+    for (let k = 0; k < labelCount; k++) {
+      const i = Math.round(k * (n - 1) / Math.max(labelCount - 1, 1));
+      const t = rowTimes[i]; if (!t) continue;
+      const lbl = `${(t.getMonth()+1).toString().padStart(2,'0')}/${t.getDate().toString().padStart(2,'0')} ${t.getHours().toString().padStart(2,'0')}:${t.getMinutes().toString().padStart(2,'0')}`;
+      const x = PAD.l + ((t.getTime() - tMin2) / tRange2) * cW;
+      drawXLabel(x, lbl);
+    }
+  } else {
+    const labelStep = Math.max(1, Math.ceil(n / 20));
+    rows.forEach((r, i) => {
+      if (i % labelStep !== 0 && i !== n - 1) return;
+      const lbl = xmode === 'roll' ? String(r.roll ?? i + 1) : String(i + 1);
+      drawXLabel(sx(i), lbl);
+    });
+  }
+
+  // Draw series
+  function drawSeries(vals, color, dash=[]) {
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash(dash);
+    ctx.beginPath();
+    let started = false;
+    vals.forEach((v, i) => {
+      if (v === null) { started = false; return; }
+      const x = sx(i); if (x === null) { started = false; return; }
+      if (!started) { ctx.moveTo(x, sy(v)); started = true; } else ctx.lineTo(x, sy(v));
+    });
+    ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = color;
+    vals.forEach((v, i) => {
+      if (v === null) return;
+      const x = sx(i); if (x === null) return;
+      ctx.beginPath(); ctx.arc(x, sy(v), 3, 0, Math.PI * 2); ctx.fill();
+    });
+  }
+
+  if (hasCd) drawSeries(cdVals, '#d97706');
+  if (hasMd) drawSeries(mdVals, '#16a34a', [5, 3]);
+
+  // Legend
+  const lx = PAD.l + 10, ly = PAD.t - 22;
+  if (hasCd) {
+    ctx.fillStyle = '#d97706'; ctx.fillRect(lx, ly + 1, 18, 3);
+    ctx.fillStyle = '#555'; ctx.font = '11px Segoe UI'; ctx.textAlign = 'left';
+    ctx.fillText('CD向水分 2σ', lx + 22, ly + 5);
+  }
+  if (hasMd) {
+    const ox = hasCd ? 120 : 0;
+    ctx.save(); ctx.strokeStyle = '#16a34a'; ctx.lineWidth = 2; ctx.setLineDash([5,3]);
+    ctx.beginPath(); ctx.moveTo(lx + ox, ly + 2); ctx.lineTo(lx + ox + 18, ly + 2); ctx.stroke();
+    ctx.setLineDash([]); ctx.restore();
+    ctx.fillStyle = '#555'; ctx.font = '11px Segoe UI'; ctx.textAlign = 'left';
+    ctx.fillText('MD水分 2σ', lx + ox + 22, ly + 5);
+  }
+
+  // Hover overlay
+  if (hovIdx == null || hovIdx < 0 || hovIdx >= n) return;
+  const hx = sx(hovIdx); if (hx === null) return;
+  const r  = rows[hovIdx];
+  const cd = cdVals[hovIdx], md = mdVals[hovIdx];
+
+  // Vertical crosshair
+  ctx.save();
+  ctx.strokeStyle = 'rgba(100,100,100,0.35)'; ctx.lineWidth = 1; ctx.setLineDash([4,3]);
+  ctx.beginPath(); ctx.moveTo(hx, PAD.t); ctx.lineTo(hx, H - PAD.b); ctx.stroke();
+  ctx.setLineDash([]); ctx.restore();
+
+  // Highlight dots
+  if (cd !== null) {
+    ctx.beginPath(); ctx.arc(hx, sy(cd), 5, 0, Math.PI*2);
+    ctx.fillStyle = '#d97706'; ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+  if (md !== null) {
+    ctx.beginPath(); ctx.arc(hx, sy(md), 5, 0, Math.PI*2);
+    ctx.fillStyle = '#16a34a'; ctx.fill();
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+
+  // Tooltip box
+  const lines = [`卷號：${r.roll ?? '—'}`];
+  if (cd !== null) lines.push(`CD向 2σ：${cd.toFixed(3)}`);
+  if (md !== null) lines.push(`MD水分 2σ：${md.toFixed(3)}`);
+  const t = rowTimes[hovIdx];
+  if (t) lines.push(`時間：${t.getMonth()+1}/${t.getDate()} ${t.getHours().toString().padStart(2,'0')}:${t.getMinutes().toString().padStart(2,'0')}`);
+
+  ctx.font = '12px Segoe UI';
+  const tw = Math.max(...lines.map(l => ctx.measureText(l).width));
+  const bw = tw + 20, bh = lines.length * 18 + 14;
+  let bx = hx + 10, by = PAD.t + 10;
+  if (bx + bw > W - PAD.r) bx = hx - bw - 10;
+
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.strokeStyle = '#d1d5db'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(bx, by, bw, bh, 6);
+  ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = '#333'; ctx.textAlign = 'left';
+  lines.forEach((l, i) => ctx.fillText(l, bx + 10, by + 18 + i * 18));
+}
+
+// Trend chart mouse interaction
+(function() {
+  const canvas = document.getElementById('trend-canvas');
+  canvas.addEventListener('mousemove', e => {
+    if (!_trendState) return;
+    const { sx, n, DPR } = _trendState;
+    const rect = canvas.getBoundingClientRect();
+    const mx = (e.clientX - rect.left) * (canvas.width / rect.width) / DPR;
+    let best = -1, bestDist = Infinity;
+    for (let i = 0; i < n; i++) {
+      const x = sx(i); if (x === null) continue;
+      const d = Math.abs(x - mx);
+      if (d < bestDist) { bestDist = d; best = i; }
+    }
+    if (bestDist > 40) best = -1;
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    _renderTrendBase(ctx, best);
+  });
+  canvas.addEventListener('mouseleave', () => {
+    if (!_trendState) return;
+    const { DPR } = _trendState;
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    _renderTrendBase(ctx, -1);
+  });
+})();
+
+// ── Init ──────────────────────────────────────────────────────────────────
+
+async function loadConfig() {
+  try {
+    const r = await fetch('/api/moisture/config');
+    const d = await r.json();
+    const configs = d.configs || [];
+    // Render config buttons in header
+    const hiddenSel = document.getElementById('config-selector');
+    const btnArea   = document.getElementById('config-btns');
+    const prevId    = hiddenSel.value;
+    const activeId  = (prevId && configs.find(c => c.id === prevId)) ? prevId : (configs[0]?.id ?? '');
+    hiddenSel.value = activeId;
+    btnArea.innerHTML = '';
+    configs.forEach(c => {
+      const btn = document.createElement('button');
+      btn.className = 'preset-btn' + (c.id === activeId ? ' active' : '');
+      btn.style.cssText = 'font-size:12px;padding:4px 12px;';
+      btn.textContent = c.name;
+      btn.addEventListener('click', async () => {
+        hiddenSel.value = c.id;
+        btnArea.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        await loadConfig();
+        loadData();
+      });
+      btnArea.appendChild(btn);
+    });
+    // Use currently selected config's settings
+    const active = configs.find(c => c.id === activeId) || configs[0];
+    if (active) {
+      _cfgExists = !!(active.sources && active.sources.length);
+      const src0 = active.sources && active.sources[0];
+      if (src0 && Array.isArray(src0.extra_columns)) {
+        CFG_EXTRA_ORDER = src0.extra_columns
+          .map(ec => ec.alias).filter(a => a && !FIXED_KEYS.has(a));
+      }
+      if (active.chart_range) CHART_RANGE = active.chart_range;
+    } else { _cfgExists = false; }
+  } catch(e) { _cfgExists = false; }
+}
+
+// Triggered when moisture_config.html saves config
+window.addEventListener('storage', async e => {
+  if (e.key === 'moisture_config_saved') { await loadConfig(); loadData(); }
+});
+
+
+async function init() {
+  initTimeRange();
+  await loadConfig();
+  loadData();
+}
+
+init();
+</script>
+</body>
+</html>

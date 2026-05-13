@@ -1,0 +1,1216 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>水分 Profile 監控</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif;
+      background: #f2f3f8;
+      color: #222;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .status-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #cbd5e1; flex-shrink: 0;
+    }
+    .status-dot.running { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,0.2); }
+    .status-label { font-size: 12px; color: #94a3b8; }
+    .status-label.running { color: #16a34a; font-weight: 600; }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 7px 16px; border-radius: 7px; font-size: 13px;
+      font-family: inherit; cursor: pointer; border: none; font-weight: 500;
+      transition: background 0.12s;
+    }
+    .btn-primary  { background: #6c47ff; color: #fff; }
+    .btn-primary:hover  { background: #5835e0; }
+    .btn-green    { background: #22c55e; color: #fff; }
+    .btn-green:hover    { background: #16a34a; }
+    .btn-red      { background: #ef4444; color: #fff; }
+    .btn-red:hover      { background: #dc2626; }
+    .btn-yellow   { background: #f59e0b; color: #fff; }
+    .btn-yellow:hover   { background: #d97706; }
+    .btn-outline  { background: #fff; color: #555; border: 1px solid #d0d3e0; }
+    .btn-outline:hover  { background: #f5f2ff; color: #6c47ff; border-color: #6c47ff; }
+
+    /* ── Main layout ── */
+    .main-content {
+      flex: 1; overflow: hidden;
+      padding: 10px;
+      display: flex; flex-direction: column;
+    }
+
+    /* empty state */
+    .empty-wrap {
+      flex: 1; display: flex; align-items: center; justify-content: center;
+    }
+    .empty-hint { text-align: center; color: #94a3b8; }
+    .empty-hint p { font-size: 14px; margin-top: 8px; }
+
+    /* single unified card */
+    .monitor-card {
+      flex: 1; min-height: 0;
+      background: #fff; border-radius: 12px; border: 1px solid #e2e8f0;
+      box-shadow: 0 1px 6px rgba(0,0,0,.05);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .monitor-card-header {
+      padding: 10px 16px;
+      display: flex; align-items: center; gap: 10px;
+      border-bottom: 1px solid #f0f0f5;
+      flex-shrink: 0;
+    }
+    .monitor-card-header .card-title {
+      font-size: 15px; font-weight: 700; color: #1e293b;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .monitor-card-header .card-sub {
+      font-size: 11px; color: #94a3b8;
+    }
+    .monitor-card-header .card-actions {
+      margin-left: auto; display: flex; align-items: center; gap: 8px;
+    }
+
+    /* inner layout: left heatmap | right two stacked */
+    .monitor-card-body {
+      flex: 1; min-height: 0;
+      display: flex;
+    }
+    .chart-left {
+      flex: 1.1; min-width: 0;
+      border-right: 1px solid #f0f0f5;
+      display: flex; flex-direction: column;
+    }
+    .chart-right {
+      flex: 1; min-width: 0;
+      display: flex; flex-direction: column;
+      padding-right: 14px;
+    }
+    .chart-section {
+      flex: 1; min-height: 0;
+      display: flex; flex-direction: column;
+    }
+    .chart-section + .chart-section {
+      border-top: 1px solid #f0f0f5;
+    }
+    .chart-section-header {
+      padding: 6px 14px;
+      font-size: 11px; font-weight: 600; color: #64748b;
+      border-bottom: 1px solid #f8fafc;
+      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .chart-section-header span { font-weight: 400; color: #94a3b8; }
+    .chart-canvas-wrap { flex: 1; min-height: 0; position: relative; }
+    .chart-canvas-wrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+    /* ── Modal overlay ── */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,0.35); z-index: 1000;
+      align-items: center; justify-content: center;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: #fff; border-radius: 14px;
+      box-shadow: 0 8px 40px rgba(0,0,0,0.18);
+      width: 560px; max-width: 95vw; max-height: 90vh;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .modal-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 20px 0; border-bottom: 1px solid #e8e9f0; flex-shrink: 0;
+    }
+    .modal-tabs { display: flex; align-items: flex-end; }
+    .modal-tab {
+      padding: 8px 18px 10px; font-size: 13px; font-weight: 600;
+      color: #94a3b8; cursor: pointer; border-bottom: 2px solid transparent;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .modal-tab.active { color: #6c47ff; border-bottom-color: #6c47ff; }
+    .modal-tab-sub {
+      font-size: 11px; font-weight: 400; color: #94a3b8;
+      background: #f1f5f9; border-radius: 10px; padding: 1px 7px;
+    }
+    .modal-tab.active .modal-tab-sub { background: #ede9fe; color: #6c47ff; }
+    .modal-close {
+      background: none; border: none; font-size: 13px; color: #94a3b8;
+      cursor: pointer; padding: 4px 8px; border-radius: 5px; margin-bottom: 8px;
+    }
+    .modal-close:hover { background: #f0f0f5; color: #475569; }
+    .modal-body {
+      flex: 1; overflow-y: auto; padding: 20px 22px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .modal-footer {
+      display: flex; justify-content: flex-end; gap: 8px;
+      padding: 14px 22px; border-top: 1px solid #f0f0f5; flex-shrink: 0;
+    }
+
+    /* ── Form ── */
+    .form-row { display: flex; align-items: center; gap: 10px; }
+    .form-label {
+      font-size: 13px; font-weight: 600; color: #475569;
+      width: 74px; flex-shrink: 0;
+    }
+    .form-control {
+      flex: 1; padding: 7px 10px;
+      border: 1px solid #d0d3e0; border-radius: 7px;
+      font-size: 13px; font-family: inherit; color: #222;
+      background: #fff; outline: none;
+    }
+    .form-control:focus { border-color: #6c47ff; box-shadow: 0 0 0 2px rgba(108,71,255,0.1); }
+    select.form-control { cursor: pointer; }
+    .section-title {
+      font-size: 11px; font-weight: 700; color: #94a3b8;
+      letter-spacing: 0.05em; padding-bottom: 2px;
+      border-bottom: 1px solid #f0f0f5;
+    }
+    .tilde   { color: #94a3b8; font-size: 14px; flex-shrink: 0; }
+    .unit-label { font-size: 12px; color: #64748b; flex-shrink: 0; }
+
+    /* chart tab buttons */
+    .chart-tabs { display: flex; gap: 0; }
+    .chart-tab {
+      font-size: 11px; font-weight: 600; padding: 2px 10px;
+      border: 1px solid #d0d3e0; background: #f8fafc; color: #94a3b8;
+      cursor: pointer; font-family: inherit;
+      border-radius: 0; margin-right: -1px;
+    }
+    .chart-tab:first-child { border-radius: 5px 0 0 5px; }
+    .chart-tab:last-child  { border-radius: 0 5px 5px 0; margin-right: 0; }
+    .chart-tab.active { background: #6c47ff; color: #fff; border-color: #6c47ff; z-index: 1; }
+    .diff-select {
+      font-size: 11px; padding: 2px 6px; border: 1px solid #d0d3e0;
+      border-radius: 5px; font-family: inherit; color: #475569;
+      background: #fff; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+
+  <!-- Main: empty or chart card -->
+  <div class="main-content" id="main-content">
+
+    <!-- Unified monitor card -->
+    <div class="monitor-card" id="monitor-card">
+      <div class="monitor-card-header">
+        <div class="card-title">
+          💧 水分 Profile 監控
+          <div id="status-area" style="display:flex;align-items:center;gap:5px;margin-left:4px;">
+            <div class="status-dot" id="status-dot"></div>
+            <span class="status-label" id="status-label">已停止</span>
+          </div>
+          <span id="countdown-label" style="display:none;font-size:11px;font-weight:400;color:#94a3b8;margin-left:6px;"></span>
+        </div>
+        <span class="card-sub" id="card-time-label">— 最近 75 分鐘 —</span>
+        <span id="sim-time-label" style="display:none;font-size:11px;color:#f59e0b;font-weight:600;background:#fef3c7;padding:2px 8px;border-radius:10px;">模擬</span>
+        <div class="card-actions">
+          <button class="btn btn-green"  id="btn-start"  onclick="startMonitor()">▶ 啟動</button>
+          <button class="btn btn-yellow" id="btn-pause"  onclick="pauseMonitor()"  style="display:none;">⏸ 暫停</button>
+          <button class="btn btn-red"    id="btn-stop"   onclick="stopMonitor()"   style="display:none;">■ 停止</button>
+          <button class="btn btn-outline" onclick="openDataSettings()">⚙ 資料設定</button>
+        </div>
+      </div>
+      <div class="monitor-card-body">
+
+        <!-- Left: heatmap -->
+        <div class="chart-left">
+          <div class="chart-section-header">
+            熱力圖（每格 1 分鐘）
+            <span style="display:flex;align-items:center;gap:8px;margin-left:auto;">
+              <button id="sigma-toggle-btn" onclick="toggleSigmaBox()" title="顯示 CD 2σ"
+                style="font-size:10px;padding:2px 7px;border-radius:4px;border:1px solid #d0d3e0;
+                       background:#fff;color:#475569;cursor:pointer;line-height:1.6;">CD 2σ</button>
+              <span>75 列</span>
+            </span>
+          </div>
+          <div class="chart-canvas-wrap" style="position:relative;">
+            <canvas id="canvas-heatmap"></canvas>
+            <!-- 2σ floating box -->
+            <div id="sigma-box" style="
+              display:block; position:absolute; top:8px; right:8px;
+              background:rgba(255,255,255,0.95); border:1px solid #e2e8f0;
+              border-radius:8px; padding:8px 10px; min-width:155px;
+              box-shadow:0 2px 8px rgba(0,0,0,0.08); z-index:10;">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+                <span style="font-size:10px;font-weight:700;color:#475569;">CD 平均 2σ</span>
+                <button onclick="toggleSigmaBox()" style="font-size:11px;border:none;background:none;
+                  color:#94a3b8;cursor:pointer;padding:0 2px;line-height:1;">✕</button>
+              </div>
+              <div id="sigma-rows"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: trend + CDF stacked -->
+        <div class="chart-right">
+          <div class="chart-section">
+            <div class="chart-section-header">
+              每 15 分鐘平均趨勢（5 條線）
+              <span>最近 75 分鐘</span>
+            </div>
+            <div class="chart-canvas-wrap">
+              <canvas id="canvas-trend"></canvas>
+            </div>
+          </div>
+          <div class="chart-section">
+            <div class="chart-section-header">
+              <div class="chart-tabs">
+                <button class="chart-tab active" id="tab-cdf"  onclick="switchRightTab('cdf')">CDF</button>
+                <button class="chart-tab"         id="tab-diff" onclick="switchRightTab('diff')">差異圖</button>
+              </div>
+              <span id="cdf-header-label" style="margin-left:8px;font-size:10px;color:#94a3b8;">各時段絕對差異 CDF（基準：最新區間均值）</span>
+              <div id="diff-selectors" style="display:none;margin-left:8px;align-items:center;gap:5px;font-size:11px;color:#475569;">
+                <select class="diff-select" id="diff-group-a" onchange="redrawDiff()"></select>
+                <span>−</span>
+                <select class="diff-select" id="diff-group-b" onchange="redrawDiff()"></select>
+              </div>
+            </div>
+            <div class="chart-canvas-wrap">
+              <canvas id="canvas-cdf"></canvas>
+              <canvas id="canvas-diff" style="display:none;position:absolute;inset:0;width:100%;height:100%;"></canvas>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- 資料設定 Modal -->
+  <div class="modal-overlay" id="data-settings-modal" onclick="onOverlayClick(event)">
+    <div class="modal">
+      <div class="modal-header">
+        <div style="font-size:15px;font-weight:700;color:#1e293b;padding:10px 2px 10px;">資料設定</div>
+        <button class="modal-close" onclick="closeDataSettings()">✕ 關閉</button>
+      </div>
+
+      <!-- 驗證提示 -->
+      <div id="ds-error" style="display:none;margin:0 22px;padding:8px 12px;background:#fef2f2;border:1px solid #fca5a5;border-radius:7px;font-size:12px;color:#dc2626;"></div>
+
+      <div class="modal-body">
+
+        <div class="section-title">資料來源</div>
+        <div class="form-row">
+          <span class="form-label">連線</span>
+          <select class="form-control" id="ds-connection" onchange="onConnectionChange()">
+            <option value="">— 選擇連線 —</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <span class="form-label">資料表</span>
+          <select class="form-control" id="ds-table" onchange="onTableChange()">
+            <option value="">— 選擇資料表 —</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <span class="form-label">時間欄</span>
+          <select class="form-control" id="ds-time-col">
+            <option value="">— 選擇欄位 —</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <span class="form-label">Tag 範圍</span>
+          <input class="form-control" type="text" id="ds-tag-from" placeholder="tag029" />
+          <span class="tilde">～</span>
+          <input class="form-control" type="text" id="ds-tag-to" placeholder="tag484" />
+        </div>
+        <div class="form-row">
+          <span class="form-label">CD 方向</span>
+          <label style="display:flex;align-items:center;gap:7px;font-size:13px;color:#475569;cursor:pointer;">
+            <input type="checkbox" id="ds-cd-reverse"
+              style="width:14px;height:14px;accent-color:#6c47ff;cursor:pointer;">
+            反轉（tag_to 在左側）
+          </label>
+        </div>
+
+        <div class="section-title">圖表設定</div>
+        <div class="form-row">
+          <span class="form-label">熱力格</span>
+          <input class="form-control" type="number" id="ds-interval" value="1" min="1" style="max-width:70px;" onchange="updateWindow()" />
+          <span class="unit-label">分鐘 / 格</span>
+        </div>
+        <div class="form-row">
+          <span class="form-label">分組條數</span>
+          <input class="form-control" type="number" id="ds-groups" value="5" min="2" max="10" style="max-width:70px;" onchange="updateWindow()" />
+          <span class="unit-label">條線</span>
+        </div>
+        <div class="form-row">
+          <span class="form-label">每組時間</span>
+          <input class="form-control" type="number" id="ds-group-min" value="15" min="1" style="max-width:70px;" onchange="updateWindow()" />
+          <span class="unit-label">分鐘&nbsp;→&nbsp;總視窗：<strong id="ds-window-calc">75</strong> 分鐘</span>
+        </div>
+        <div style="font-size:11px;color:#94a3b8;padding-left:84px;">
+          熱力圖 <strong id="ds-cols-calc">75</strong> 列，折線圖 <span id="ds-groups-label">5</span> 條，CDF 也對應同樣 <span id="ds-groups-label2">5</span> 條時間段
+        </div>
+
+        <div class="section-title">圖表 Y 軸範圍</div>
+        <div class="form-row">
+          <span class="form-label">最小值</span>
+          <input class="form-control" type="number" id="ds-ymin" placeholder="5" style="max-width:100px;" />
+          <span class="tilde">～</span>
+          <span class="form-label" style="width:auto;">最大值</span>
+          <input class="form-control" type="number" id="ds-ymax" placeholder="11" style="max-width:100px;" />
+        </div>
+
+        <div class="section-title">監控設定</div>
+        <div class="form-row">
+          <span class="form-label">輪詢間隔</span>
+          <input class="form-control" type="number" id="ds-poll" value="30" min="5" style="max-width:70px;" />
+          <span class="unit-label">秒</span>
+        </div>
+        <div class="form-row">
+          <span class="form-label">模擬模式</span>
+          <input type="checkbox" id="ds-sim-mode" onchange="onSimModeToggle()" style="width:16px;height:16px;cursor:pointer;accent-color:#6c47ff;" />
+          <span class="unit-label">啟用模擬時間</span>
+        </div>
+        <div class="form-row" id="ds-sim-time-row" style="display:none;">
+          <span class="form-label">模擬時間</span>
+          <input class="form-control" type="datetime-local" id="ds-sim-time" step="60" />
+        </div>
+
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="closeDataSettings()">取消</button>
+        <button class="btn btn-primary" onclick="saveDataSettings()">儲存</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let _cfg = {};
+    let _running = false;
+    let _paused  = false;
+    let _pollTimer = null;
+    let _countdownTimer = null;
+    let _countdownSec = 0;
+    let _lastData = null;
+
+    // ── Init ──────────────────────────────────────────────────────────────────
+    (async function init() {
+      try {
+        const d = await (await fetch('/api/moisture/profile/config')).json();
+        _cfg = d || {};
+        if (_cfg.connection) applyConfig();
+      } catch(e) {}
+    })();
+
+    function applyConfig() {}
+
+    // ── Start / Pause / Stop ──────────────────────────────────────────────────
+    function _setButtons(state) {
+      // state: 'stopped' | 'running' | 'paused'
+      const btnStart = document.getElementById('btn-start');
+      const btnPause = document.getElementById('btn-pause');
+      const btnStop  = document.getElementById('btn-stop');
+      const dot      = document.getElementById('status-dot');
+      const lbl      = document.getElementById('status-label');
+      const cdLbl    = document.getElementById('countdown-label');
+
+      if (state === 'running') {
+        btnStart.style.display = 'none';
+        btnPause.style.display = 'inline-flex';
+        btnStop.style.display  = 'inline-flex';
+        dot.classList.add('running');
+        dot.style.background = '';
+        lbl.textContent = '監控中';
+        lbl.classList.add('running');
+        lbl.style.color = '';
+        cdLbl.style.display = 'inline';
+      } else if (state === 'paused') {
+        btnStart.style.display = 'inline-flex';
+        btnStart.textContent   = '▶ 繼續';
+        btnPause.style.display = 'none';
+        btnStop.style.display  = 'inline-flex';
+        dot.classList.remove('running');
+        dot.style.background = '#f59e0b';
+        lbl.textContent = '已暫停';
+        lbl.classList.remove('running');
+        lbl.style.color = '#d97706';
+        cdLbl.style.display = 'none';
+      } else {
+        btnStart.style.display = 'inline-flex';
+        btnStart.textContent   = '▶ 啟動';
+        btnPause.style.display = 'none';
+        btnStop.style.display  = 'none';
+        dot.classList.remove('running');
+        dot.style.background = '';
+        lbl.textContent = '已停止';
+        lbl.classList.remove('running');
+        lbl.style.color = '';
+        cdLbl.style.display = 'none';
+      }
+    }
+
+    function startMonitor() {
+      if (_running && !_paused) return;
+      _running = true;
+      _paused  = false;
+      _setButtons('running');
+
+      const pollSec = parseInt(_cfg.poll_interval) || 30;
+      fetchAndDraw();
+      _startCountdown(pollSec);
+      _pollTimer = setInterval(() => {
+        fetchAndDraw();
+        _startCountdown(pollSec);
+      }, pollSec * 1000);
+    }
+
+    function pauseMonitor() {
+      if (!_running || _paused) return;
+      _paused = true;
+      clearInterval(_pollTimer);
+      clearInterval(_countdownTimer);
+      _pollTimer = _countdownTimer = null;
+      _setButtons('paused');
+    }
+
+    function stopMonitor() {
+      _running = false;
+      _paused  = false;
+      clearInterval(_pollTimer);
+      clearInterval(_countdownTimer);
+      _pollTimer = _countdownTimer = null;
+      _setButtons('stopped');
+    }
+
+    function _startCountdown(sec) {
+      clearInterval(_countdownTimer);
+      _countdownSec = sec;
+      _tickCountdown();
+      _countdownTimer = setInterval(_tickCountdown, 1000);
+    }
+
+    function _tickCountdown() {
+      const el = document.getElementById('countdown-label');
+      if (_countdownSec <= 0) { el.textContent = '更新中…'; return; }
+      el.textContent = `下次更新 ${_countdownSec}s`;
+      _countdownSec--;
+    }
+
+    // ── Data fetch & draw ─────────────────────────────────────────────────────
+    async function fetchAndDraw() {
+      try {
+        const d = await (await fetch('/api/moisture/profile/data')).json();
+        if (d.error) { showChartError(d.error); return; }
+
+        // Show/update sim time label
+        const simLbl = document.getElementById('sim-time-label');
+        if (d.sim_mode && d.current_time) {
+          simLbl.textContent = '模擬 ' + d.current_time.slice(0, 16);
+          simLbl.style.display = 'inline';
+        } else {
+          simLbl.style.display = 'none';
+        }
+
+        _lastData = d;
+        updateDiffSelectors(d.groups || []);
+        drawHeatmap(d);
+        drawTrend(d);
+        if (document.getElementById('tab-diff').classList.contains('active')) {
+          redrawDiff();
+        } else {
+          drawCdf(d);
+        }
+        updateSigmaRow(d.groups || []);
+      } catch(e) {
+        showChartError('資料抓取失敗：' + e.message);
+      }
+    }
+
+    function showChartError(msg) {
+      ['canvas-heatmap', 'canvas-trend', 'canvas-cdf'].forEach(id => {
+        const cv = document.getElementById(id);
+        if (!cv) return;
+        resizeCanvas(cv);
+        const ctx = cv.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.fillStyle = '#ef4444';
+        ctx.font = '12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(msg, cv.width / 2, cv.height / 2);
+      });
+    }
+
+    function resizeCanvas(cv) {
+      const wrap = cv.parentElement;
+      const dpr  = window.devicePixelRatio || 1;
+      const W    = wrap.offsetWidth  || 600;
+      const H    = wrap.offsetHeight || 300;
+      cv.width   = W * dpr;
+      cv.height  = H * dpr;
+      cv.style.width  = W + 'px';
+      cv.style.height = H + 'px';
+      cv.getContext('2d').scale(dpr, dpr);
+      return { W, H, dpr };
+    }
+
+    // colour scale: blue(low) → white(mid) → red(high)
+    function heatColor(v, vmin, vmax) {
+      if (v === null || v === undefined) return '#e2e8f0';
+      const t = Math.max(0, Math.min(1, (v - vmin) / (vmax - vmin || 1)));
+      if (t < 0.5) {
+        const s = t * 2;
+        const r = Math.round(59  + (255 - 59)  * s);
+        const g = Math.round(130 + (255 - 130) * s);
+        const b = Math.round(246 + (255 - 246) * s);
+        return `rgb(${r},${g},${b})`;
+      } else {
+        const s = (t - 0.5) * 2;
+        const r = Math.round(255);
+        const g = Math.round(255 - 255 * s);
+        const b = Math.round(255 - 255 * s);
+        return `rgb(${r},${g},${b})`;
+      }
+    }
+
+    const GROUP_COLORS = ['#3b82f6','#10b981','#f59e0b','#ec4899','#8b5cf6','#06b6d4','#f97316','#84cc16','#6366f1','#14b8a6'];
+
+    // Robust Y range: 1st–99th percentile + padding, ignores extreme outliers
+    function _robustRange(vals, pad = 0.1) {
+      if (!vals.length) return [0, 1];
+      const s = [...vals].sort((a, b) => a - b);
+      const n = s.length;
+      const lo = s[Math.max(0, Math.floor(n * 0.01))];
+      const hi = s[Math.min(n - 1, Math.ceil(n * 0.99) - 1)];
+      const rng = hi - lo || 1;
+      return [lo - rng * pad, hi + rng * pad];
+    }
+
+    function drawHeatmap(d) {
+      const cv  = document.getElementById('canvas-heatmap');
+      const { W, H } = resizeCanvas(cv);
+      const ctx = cv.getContext('2d');
+      ctx.setTransform(window.devicePixelRatio||1, 0, 0, window.devicePixelRatio||1, 0, 0);
+
+      const PL = 66, PR = 50, PT = 12, PB = 26;
+      const plotW = W - PL - PR, plotH = H - PT - PB;
+
+      const buckets = d.buckets || [];
+      const heatmap = d.heatmap || [];
+      const tags    = d.tags    || [];
+      if (!buckets.length || !tags.length) {
+        ctx.fillStyle = '#94a3b8'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('無資料', W/2, H/2); return;
+      }
+
+      const allVals = heatmap.flat().filter(v => v != null);
+      const ymin = d.y_min != null ? d.y_min : Math.min(...allVals);
+      const ymax = d.y_max != null ? d.y_max : Math.max(...allVals);
+
+      const nCols = tags.length;
+      const nRows = buckets.length;
+      const cellW = plotW / nCols;
+      const cellH = plotH / Math.max(nRows, 1);
+
+      // Cells (pixel-aligned to avoid blurring)
+      heatmap.forEach((row, ri) => {
+        const y0 = Math.round(PT + ri * cellH);
+        const y1 = Math.round(PT + (ri + 1) * cellH);
+        row.forEach((val, ci) => {
+          const x0 = Math.round(PL + ci * cellW);
+          const x1 = Math.round(PL + (ci + 1) * cellW);
+          ctx.fillStyle = heatColor(val, ymin, ymax);
+          ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+        });
+      });
+
+      // Group color strip + boundary lines
+      const groups = d.groups || [];
+      if (groups.length > 0) {
+        const bucketsPerGroup = nRows / groups.length;
+        groups.forEach((g, gi) => {
+          const y0 = Math.round(PT + gi * bucketsPerGroup * cellH);
+          const y1 = Math.round(PT + (gi + 1) * bucketsPerGroup * cellH);
+          const color = GROUP_COLORS[gi % GROUP_COLORS.length];
+          // Left color strip (10px wide), with 4px gap from plot edge
+          ctx.fillStyle = color;
+          ctx.globalAlpha = 1;
+          ctx.fillRect(PL - 14, y0, 10, y1 - y0);
+          // Group start-time label rotated inside strip
+          const midY = (y0 + y1) / 2;
+          const labelTime = (g.label || '').slice(0, 5);
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold 9px "Segoe UI",sans-serif';
+          ctx.textAlign = 'center';
+          ctx.globalAlpha = 0.95;
+          ctx.save();
+          ctx.translate(PL - 9, midY);
+          ctx.rotate(-Math.PI / 2);
+          ctx.fillText(labelTime, 0, 3);
+          ctx.restore();
+          ctx.globalAlpha = 1;
+          // White boundary line across heatmap
+          if (gi > 0) {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2; ctx.setLineDash([]);
+            ctx.globalAlpha = 0.6;
+            ctx.beginPath(); ctx.moveTo(PL, y0); ctx.lineTo(PL + plotW, y0); ctx.stroke();
+            ctx.globalAlpha = 1;
+          }
+        });
+      }
+
+      // Plot border
+      ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+      ctx.strokeRect(PL, PT, plotW, plotH);
+
+      // Y-axis time labels
+      ctx.fillStyle = '#64748b'; ctx.font = '11px "Segoe UI",sans-serif'; ctx.textAlign = 'right';
+      const nYLabels = Math.min(7, nRows);
+      for (let i = 0; i < nYLabels; i++) {
+        const ri = Math.round(i * (nRows - 1) / Math.max(nYLabels - 1, 1));
+        const y  = PT + ri * cellH + cellH / 2 + 4;
+        ctx.fillText((buckets[ri] || '').slice(11, 16), PL - 18, y);
+      }
+
+      // X-axis tag labels
+      ctx.textAlign = 'center'; ctx.font = '11px "Segoe UI",sans-serif'; ctx.fillStyle = '#64748b';
+      const nXLabels = Math.min(7, nCols);
+      for (let i = 0; i < nXLabels; i++) {
+        const ci = Math.round(i * (nCols - 1) / Math.max(nXLabels - 1, 1));
+        const x  = PL + ci * cellW + cellW / 2;
+        ctx.fillText(tags[ci].replace(/^\D+/, ''), x, PT + plotH + 18);
+      }
+
+      // Color bar
+      const barX = W - PR + 10, barW = 14;
+      const grad = ctx.createLinearGradient(0, PT, 0, PT + plotH);
+      grad.addColorStop(0,   heatColor(ymax, ymin, ymax));
+      grad.addColorStop(0.5, heatColor((ymin + ymax) / 2, ymin, ymax));
+      grad.addColorStop(1,   heatColor(ymin, ymin, ymax));
+      ctx.fillStyle = grad;
+      ctx.fillRect(barX, PT, barW, plotH);
+      ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 1;
+      ctx.strokeRect(barX, PT, barW, plotH);
+
+      // Color bar value labels
+      ctx.fillStyle = '#475569'; ctx.font = '10px "Segoe UI",sans-serif'; ctx.textAlign = 'left';
+      const lx = barX + barW + 4;
+      ctx.fillText(ymax.toFixed(1), lx, PT + 10);
+      ctx.fillText(((ymin + ymax) / 2).toFixed(1), lx, PT + plotH / 2 + 4);
+      ctx.fillText(ymin.toFixed(1), lx, PT + plotH);
+    }
+
+    function drawTrend(d) {
+      const cv  = document.getElementById('canvas-trend');
+      const { W, H } = resizeCanvas(cv);
+      const ctx = cv.getContext('2d');
+      ctx.setTransform(window.devicePixelRatio||1, 0, 0, window.devicePixelRatio||1, 0, 0);
+
+      const groups = d.groups || [];
+      const tags   = d.tags   || [];
+      if (!groups.length || !tags.length) {
+        ctx.fillStyle = '#94a3b8'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('無資料', W/2, H/2); return;
+      }
+
+      const LEGEND_H = 26;
+      const PL = 46, PR = 16, PT = 8 + LEGEND_H, PB = 14;
+      const plotW = W - PL - PR, plotH = H - PT - PB;
+
+      // Robust Y range
+      const allVals = groups.flatMap(g => g.profile.filter(v => v != null));
+      let [ymin, ymax] = _robustRange(allVals, 0.1);
+      if (d.y_min != null) ymin = d.y_min;
+      if (d.y_max != null) ymax = d.y_max;
+      const rng = ymax - ymin || 1;
+
+      const toX = i => PL + (i / Math.max(tags.length - 1, 1)) * plotW;
+      const toY = v => PT + plotH - ((v - ymin) / rng) * plotH;
+
+      // Dashed grid
+      const nGrid = 5;
+      for (let i = 0; i <= nGrid; i++) {
+        const f = i / nGrid;
+        const y = PT + plotH * (1 - f);
+        ctx.strokeStyle = '#e8edf2'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(PL, y); ctx.lineTo(PL + plotW, y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#94a3b8'; ctx.font = '10px "Segoe UI",sans-serif'; ctx.textAlign = 'right';
+        ctx.fillText((ymin + rng * f).toFixed(1), PL - 4, y + 3);
+      }
+
+      // Lines: oldest thin+faded → newest thick+solid
+      const nG = groups.length;
+      groups.forEach((g, gi) => {
+        const isNewest = gi === nG - 1;
+        ctx.globalAlpha = isNewest ? 1.0 : 0.45 + gi * (0.4 / Math.max(nG - 1, 1));
+        ctx.strokeStyle = GROUP_COLORS[gi % GROUP_COLORS.length];
+        ctx.lineWidth   = isNewest ? 2.5 : 1.5;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        let started = false;
+        g.profile.forEach((v, i) => {
+          if (v == null) return;
+          const x = toX(i), y = toY(v);
+          if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      });
+      ctx.globalAlpha = 1;
+
+      // Axes
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1; ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(PL, PT); ctx.lineTo(PL, PT + plotH); ctx.lineTo(PL + plotW, PT + plotH); ctx.stroke();
+
+      // Legend at top — time labels only (2σ shown on heatmap)
+      ctx.font = '10px "Segoe UI",sans-serif'; ctx.textAlign = 'left';
+      let lx = PL;
+      const ly = 8 + LEGEND_H / 2;
+      groups.forEach((g, gi) => {
+        const isNewest = gi === nG - 1;
+        const color = GROUP_COLORS[gi % GROUP_COLORS.length];
+        ctx.globalAlpha = isNewest ? 1.0 : 0.7;
+        ctx.strokeStyle = color; ctx.lineWidth = isNewest ? 3 : 2; ctx.setLineDash([]);
+        ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 16, ly); ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = isNewest ? '#1e293b' : '#64748b';
+        ctx.font = '10px "Segoe UI",sans-serif';
+        const label = g.label + (isNewest ? ' ▲' : '');
+        ctx.fillText(label, lx + 20, ly + 4);
+        lx += 20 + ctx.measureText(label).width + 14;
+      });
+    }
+
+    function drawCdf(d) {
+      const cv  = document.getElementById('canvas-cdf');
+      const { W, H } = resizeCanvas(cv);
+      const ctx = cv.getContext('2d');
+      ctx.setTransform(window.devicePixelRatio||1, 0, 0, window.devicePixelRatio||1, 0, 0);
+
+      const PL = 44, PR = 16, PT = 10, PB = 28;
+      const plotW = W - PL - PR, plotH = H - PT - PB;
+
+      const groups = d.groups || [];
+      if (!groups.length) {
+        ctx.fillStyle = '#94a3b8'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('無資料', W/2, H/2); return;
+      }
+
+      const refVals = (groups[groups.length - 1].profile || []).filter(v => v != null);
+      const refMean = refVals.length ? refVals.reduce((a, b) => a + b, 0) / refVals.length : 0;
+
+      const allDevs = groups.flatMap(g => g.profile.map(v => v != null ? Math.abs(v - refMean) : null).filter(v => v != null));
+      if (!allDevs.length) {
+        ctx.fillStyle = '#94a3b8'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('無資料', W/2, H/2); return;
+      }
+
+      // 95th percentile for X max — avoids outlier blowout
+      const sortedAll = [...allDevs].sort((a, b) => a - b);
+      const maxDev = (sortedAll[Math.floor(sortedAll.length * 0.95)] || sortedAll[sortedAll.length - 1]) * 1.05;
+
+      const toX = v => PL + Math.min(v / maxDev, 1) * plotW;
+      const toY = p => PT + plotH - p * plotH;
+
+      // Dashed grid
+      [0, 0.25, 0.5, 0.75, 1].forEach(f => {
+        const y = PT + plotH * (1 - f);
+        ctx.strokeStyle = '#e8edf2'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(PL, y); ctx.lineTo(PL + plotW, y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#94a3b8'; ctx.font = '10px "Segoe UI",sans-serif'; ctx.textAlign = 'right';
+        ctx.fillText(f.toFixed(2), PL - 4, y + 3);
+      });
+
+      // X-axis value labels
+      ctx.textAlign = 'center'; ctx.fillStyle = '#94a3b8'; ctx.font = '10px "Segoe UI",sans-serif';
+      for (let i = 0; i <= 4; i++) {
+        ctx.fillText((maxDev * i / 4).toFixed(2), toX(maxDev * i / 4), PT + plotH + 18);
+      }
+
+      // CDF lines
+      const nG = groups.length;
+      groups.forEach((g, gi) => {
+        const devs = g.profile.map(v => v != null ? Math.abs(v - refMean) : null).filter(v => v != null).sort((a, b) => a - b);
+        if (!devs.length) return;
+        const isNewest = gi === nG - 1;
+        ctx.globalAlpha = isNewest ? 1.0 : 0.45 + gi * (0.4 / Math.max(nG - 1, 1));
+        ctx.strokeStyle = GROUP_COLORS[gi % GROUP_COLORS.length];
+        ctx.lineWidth   = isNewest ? 2.5 : 1.5;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        devs.forEach((v, i) => {
+          const x = toX(v), y = toY((i + 1) / devs.length);
+          i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      });
+      ctx.globalAlpha = 1;
+
+      // Axes
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1; ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(PL, PT); ctx.lineTo(PL, PT + plotH); ctx.lineTo(PL + plotW, PT + plotH); ctx.stroke();
+    }
+
+    // ── Modal helpers ─────────────────────────────────────────────────────────
+    function updateWindow() {
+      const groups   = parseInt(document.getElementById('ds-groups').value)    || 5;
+      const groupMin = parseInt(document.getElementById('ds-group-min').value) || 15;
+      const interval = parseInt(document.getElementById('ds-interval').value)  || 1;
+      const total    = groups * groupMin;
+      const cols     = Math.ceil(total / interval);
+      document.getElementById('ds-window-calc').textContent  = total;
+      document.getElementById('ds-cols-calc').textContent    = cols;
+      document.getElementById('ds-groups-label').textContent  = groups;
+      document.getElementById('ds-groups-label2').textContent = groups;
+    }
+
+    function onSimModeToggle() {
+      const on  = document.getElementById('ds-sim-mode').checked;
+      const row = document.getElementById('ds-sim-time-row');
+      row.style.display = on ? 'flex' : 'none';
+      if (on && !document.getElementById('ds-sim-time').value) {
+        const now = new Date();
+        const pad = n => String(n).padStart(2, '0');
+        document.getElementById('ds-sim-time').value =
+          `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      }
+    }
+
+    async function openDataSettings() {
+      document.getElementById('data-settings-modal').classList.add('open');
+      document.getElementById('ds-error').style.display = 'none';
+      await loadConnections();
+      fillModal();
+    }
+    function closeDataSettings() {
+      document.getElementById('data-settings-modal').classList.remove('open');
+    }
+    function onOverlayClick(e) {
+      if (e.target === e.currentTarget) closeDataSettings();
+    }
+
+    function fillModal() {
+      if (_cfg.connection) document.getElementById('ds-connection').value = _cfg.connection;
+      if (_cfg.tag_from)   document.getElementById('ds-tag-from').value   = _cfg.tag_from;
+      if (_cfg.tag_to)     document.getElementById('ds-tag-to').value     = _cfg.tag_to;
+      document.getElementById('ds-cd-reverse').checked = !!_cfg.cd_reverse;
+      if (_cfg.interval      != null) document.getElementById('ds-interval').value   = _cfg.interval;
+      if (_cfg.groups        != null) document.getElementById('ds-groups').value      = _cfg.groups;
+      if (_cfg.group_min     != null) document.getElementById('ds-group-min').value   = _cfg.group_min;
+      if (_cfg.y_min         != null) document.getElementById('ds-ymin').value        = _cfg.y_min;
+      if (_cfg.y_max         != null) document.getElementById('ds-ymax').value        = _cfg.y_max;
+      if (_cfg.poll_interval != null) document.getElementById('ds-poll').value        = _cfg.poll_interval;
+      // sim mode
+      const simOn = !!_cfg.sim_mode;
+      document.getElementById('ds-sim-mode').checked = simOn;
+      document.getElementById('ds-sim-time-row').style.display = simOn ? 'flex' : 'none';
+      if (_cfg.sim_time) document.getElementById('ds-sim-time').value = _cfg.sim_time;
+      updateWindow();
+      if (_cfg.connection) {
+        loadTables(_cfg.connection).then(() => {
+          if (_cfg.table) {
+            document.getElementById('ds-table').value = _cfg.table;
+            const [schema, table] = _cfg.table.includes('.') ? _cfg.table.split('.') : ['dbo', _cfg.table];
+            loadColumns(_cfg.connection, schema, table).then(() => {
+              if (_cfg.time_col) document.getElementById('ds-time-col').value = _cfg.time_col;
+            });
+          }
+        });
+      }
+    }
+
+    async function loadConnections() {
+      const sel = document.getElementById('ds-connection');
+      try {
+        const conns = await (await fetch('/api/monitor/connections')).json();
+        const prev = sel.value;
+        sel.innerHTML = '<option value="">— 選擇連線 —</option>';
+        conns.forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c.id; opt.textContent = c.name || c.id;
+          sel.appendChild(opt);
+        });
+        if (prev) sel.value = prev;
+      } catch(e) {
+        sel.innerHTML = '<option value="">（無法載入連線）</option>';
+      }
+    }
+
+    async function onConnectionChange() {
+      const connId = document.getElementById('ds-connection').value;
+      if (connId) await loadTables(connId);
+    }
+
+    async function loadTables(connId) {
+      const sel = document.getElementById('ds-table');
+      sel.innerHTML = '<option value="">載入中…</option>';
+      try {
+        const d = await (await fetch('/api/monitor/preview_tables', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ connection_id: connId })
+        })).json();
+        sel.innerHTML = '<option value="">— 選擇資料表 —</option>';
+        (d.tables || []).forEach(t => {
+          const opt = document.createElement('option');
+          const full = `${t.schema}.${t.table}`;
+          opt.value = full; opt.textContent = full;
+          sel.appendChild(opt);
+        });
+      } catch(e) { sel.innerHTML = '<option value="">（載入失敗）</option>'; }
+    }
+
+    async function onTableChange() {
+      const connId = document.getElementById('ds-connection').value;
+      const full   = document.getElementById('ds-table').value;
+      if (!connId || !full) return;
+      const [schema, table] = full.includes('.') ? full.split('.') : ['dbo', full];
+      await loadColumns(connId, schema, table);
+    }
+
+    async function loadColumns(connId, schema, table) {
+      const sel = document.getElementById('ds-time-col');
+      sel.innerHTML = '<option value="">載入中…</option>';
+      try {
+        const d = await (await fetch('/api/monitor/preview_columns', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ connection_id: connId, schema, table })
+        })).json();
+        sel.innerHTML = '<option value="">— 選擇欄位 —</option>';
+        (d.columns || []).forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c; opt.textContent = c;
+          sel.appendChild(opt);
+        });
+      } catch(e) { sel.innerHTML = '<option value="">（載入失敗）</option>'; }
+    }
+
+    async function saveDataSettings() {
+      // ── Validation ────────────────────────────────────────────────────────
+      const missing = [];
+      if (!document.getElementById('ds-connection').value) missing.push('連線');
+      if (!document.getElementById('ds-table').value)      missing.push('資料表');
+      if (!document.getElementById('ds-time-col').value)   missing.push('時間欄');
+      if (!document.getElementById('ds-tag-from').value.trim()) missing.push('Tag 起始');
+      if (!document.getElementById('ds-tag-to').value.trim())   missing.push('Tag 結束');
+      const simOn = document.getElementById('ds-sim-mode').checked;
+      if (simOn && !document.getElementById('ds-sim-time').value) missing.push('模擬時間');
+      if (missing.length) {
+        const el = document.getElementById('ds-error');
+        el.textContent = '請填寫以下必填欄位：' + missing.join('、');
+        el.style.display = 'block';
+        return;
+      }
+      document.getElementById('ds-error').style.display = 'none';
+
+      const groups   = parseInt(document.getElementById('ds-groups').value)    || 5;
+      const groupMin = parseInt(document.getElementById('ds-group-min').value) || 15;
+      const payload = {
+        connection:    document.getElementById('ds-connection').value,
+        table:         document.getElementById('ds-table').value,
+        time_col:      document.getElementById('ds-time-col').value,
+        tag_from:      document.getElementById('ds-tag-from').value.trim(),
+        tag_to:        document.getElementById('ds-tag-to').value.trim(),
+        cd_reverse:    document.getElementById('ds-cd-reverse').checked,
+        interval:      parseInt(document.getElementById('ds-interval').value) || 1,
+        groups,
+        group_min:     groupMin,
+        y_min:         parseFloat(document.getElementById('ds-ymin').value) || null,
+        y_max:         parseFloat(document.getElementById('ds-ymax').value) || null,
+        poll_interval: parseInt(document.getElementById('ds-poll').value) || 30,
+        sim_mode:      simOn,
+        sim_time:      simOn ? document.getElementById('ds-sim-time').value : null,
+      };
+      try {
+        await fetch('/api/moisture/profile/config', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+      } catch(e) {}
+      _cfg = payload;
+      closeDataSettings();
+      applyConfig();
+      updateChartLabels();
+    }
+
+    // ── Right-bottom tab switch ───────────────────────────────────────────────
+    function switchRightTab(tab) {
+      const isCdf = tab === 'cdf';
+      document.getElementById('tab-cdf').classList.toggle('active', isCdf);
+      document.getElementById('tab-diff').classList.toggle('active', !isCdf);
+      document.getElementById('canvas-cdf').style.display  = isCdf ? 'block' : 'none';
+      document.getElementById('canvas-diff').style.display = isCdf ? 'none'  : 'block';
+      document.getElementById('cdf-header-label').style.display  = isCdf ? 'inline' : 'none';
+      document.getElementById('diff-selectors').style.display    = isCdf ? 'none'   : 'flex';
+      if (!isCdf && _lastData) redrawDiff();
+    }
+
+    function updateDiffSelectors(groups) {
+      const selA = document.getElementById('diff-group-a');
+      const selB = document.getElementById('diff-group-b');
+      if (!selA || !selB || !groups.length) return;
+      const prevA = selA.value, prevB = selB.value;
+      const opts = groups.map((g, i) => `<option value="${i}">${g.label}</option>`).join('');
+      selA.innerHTML = opts;
+      selB.innerHTML = opts;
+      // Default: newest − second-newest
+      selA.value = prevA !== '' && +prevA < groups.length ? prevA : String(groups.length - 1);
+      selB.value = prevB !== '' && +prevB < groups.length ? prevB : String(groups.length - 2);
+    }
+
+    function redrawDiff() {
+      if (!_lastData) return;
+      const a = parseInt(document.getElementById('diff-group-a').value);
+      const b = parseInt(document.getElementById('diff-group-b').value);
+      drawDiff(_lastData, a, b);
+    }
+
+    function drawDiff(d, idxA, idxB) {
+      const cv = document.getElementById('canvas-diff');
+      const { W, H } = resizeCanvas(cv);
+      const ctx = cv.getContext('2d');
+      ctx.setTransform(window.devicePixelRatio||1, 0, 0, window.devicePixelRatio||1, 0, 0);
+
+      const PL = 48, PR = 16, PT = 28, PB = 26;
+      const plotW = W - PL - PR, plotH = H - PT - PB;
+
+      const groups = d.groups || [];
+      const tags   = d.tags   || [];
+      if (!groups.length || idxA >= groups.length || idxB >= groups.length || idxA === idxB) {
+        ctx.fillStyle = '#94a3b8'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('請選擇不同的兩個區間', W/2, H/2); return;
+      }
+
+      const profA = groups[idxA].profile;
+      const profB = groups[idxB].profile;
+      const diffs = tags.map((_, i) => {
+        const a = profA[i], b = profB[i];
+        return (a != null && b != null) ? a - b : null;
+      });
+      const validDiffs = diffs.filter(v => v != null);
+      if (!validDiffs.length) {
+        ctx.fillStyle = '#94a3b8'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('無資料', W/2, H/2); return;
+      }
+
+      // Robust Y range
+      const [ylo, yhi] = _robustRange(validDiffs, 0.15);
+      const maxAbs = Math.max(Math.abs(ylo), Math.abs(yhi), 0.01);
+      const zeroY = PT + plotH / 2;
+      const toBarY = v => PT + plotH / 2 - (v / maxAbs) * (plotH / 2);
+
+      // Title
+      const colorA = GROUP_COLORS[idxA % GROUP_COLORS.length];
+      const colorB = GROUP_COLORS[idxB % GROUP_COLORS.length];
+      ctx.font = '10px "Segoe UI",sans-serif'; ctx.textAlign = 'left';
+      ctx.fillStyle = colorA; ctx.fillText(`▲ ${groups[idxA].label}`, PL, 13);
+      ctx.fillStyle = '#94a3b8'; ctx.fillText(' − ', PL + ctx.measureText(`▲ ${groups[idxA].label}`).width, 13);
+      const offB = PL + ctx.measureText(`▲ ${groups[idxA].label} − `).width;
+      ctx.fillStyle = colorB; ctx.fillText(`▼ ${groups[idxB].label}`, offB, 13);
+
+      // Grid + Y labels
+      [-1, -0.5, 0, 0.5, 1].forEach(f => {
+        const v = maxAbs * f;
+        const y = toBarY(v);
+        if (y < PT || y > PT + plotH) return;
+        ctx.strokeStyle = f === 0 ? '#94a3b8' : '#e8edf2';
+        ctx.lineWidth = f === 0 ? 1 : 1; ctx.setLineDash(f === 0 ? [] : [4, 3]);
+        ctx.beginPath(); ctx.moveTo(PL, y); ctx.lineTo(PL + plotW, y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#94a3b8'; ctx.font = '10px "Segoe UI",sans-serif'; ctx.textAlign = 'right';
+        ctx.fillText(v.toFixed(2), PL - 4, y + 3);
+      });
+
+      // Bars
+      const barW = Math.max(1, plotW / tags.length - 0.3);
+      diffs.forEach((v, i) => {
+        if (v == null) return;
+        const x = PL + (i / tags.length) * plotW;
+        const bh = Math.abs(v / maxAbs) * (plotH / 2);
+        ctx.fillStyle = v >= 0 ? '#ef4444' : '#3b82f6';
+        ctx.globalAlpha = 0.75;
+        ctx.fillRect(x, v >= 0 ? zeroY - bh : zeroY, barW, bh);
+        ctx.globalAlpha = 1;
+      });
+
+      // X axis tag labels
+      ctx.textAlign = 'center'; ctx.fillStyle = '#94a3b8'; ctx.font = '11px "Segoe UI",sans-serif';
+      const nXL = Math.min(7, tags.length);
+      for (let i = 0; i < nXL; i++) {
+        const ci = Math.round(i * (tags.length - 1) / Math.max(nXL - 1, 1));
+        ctx.fillText(tags[ci].replace(/^\D+/, ''), PL + (ci / tags.length) * plotW + barW / 2, PT + plotH + 18);
+      }
+
+      // Axes
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1; ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(PL, PT); ctx.lineTo(PL, PT + plotH); ctx.lineTo(PL + plotW, PT + plotH); ctx.stroke();
+    }
+
+    function toggleSigmaBox() {
+      const box = document.getElementById('sigma-box');
+      const btn = document.getElementById('sigma-toggle-btn');
+      if (!box) return;
+      const showing = box.style.display !== 'none';
+      box.style.display = showing ? 'none' : 'block';
+      if (btn) btn.style.background = showing ? '#fff' : '#ede9fe';
+    }
+
+    function updateSigmaRow(groups) {
+      const container = document.getElementById('sigma-rows');
+      const btn       = document.getElementById('sigma-toggle-btn');
+      if (!container) return;
+      if (!groups.length || groups.every(g => g.cd_2sigma == null)) return;
+
+      // Update toggle button to show newest group's 2σ value
+      const newest = groups[groups.length - 1];
+      if (btn && newest.cd_2sigma != null) {
+        btn.textContent = `2σ ${newest.cd_2sigma.toFixed(2)}`;
+        btn.style.color = GROUP_COLORS[(groups.length - 1) % GROUP_COLORS.length];
+        btn.style.fontWeight = '700';
+      }
+
+      container.innerHTML = groups.map((g, gi) => {
+        const color     = GROUP_COLORS[gi % GROUP_COLORS.length];
+        const isNewest  = gi === groups.length - 1;
+        const sigmaVal  = g.cd_2sigma != null ? g.cd_2sigma.toFixed(2) : '—';
+        const meanVal   = g.cd_mean   != null ? g.cd_mean.toFixed(2)   : '—';
+        return `<div style="display:flex;align-items:center;justify-content:space-between;
+          padding:3px 0;gap:8px;border-bottom:1px solid #f1f5f9;
+          font-weight:${isNewest ? '700' : '400'};color:${isNewest ? '#1e293b' : '#475569'};">
+          <span style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+            <span style="display:inline-block;width:9px;height:9px;border-radius:2px;
+              background:${color};opacity:${isNewest ? 1 : 0.7};flex-shrink:0;"></span>
+            <span style="font-size:10px;">${g.label}</span>
+          </span>
+          <span style="display:flex;gap:10px;font-size:10px;">
+            <span title="均值" style="color:#64748b;">
+              μ&nbsp;<b style="color:${isNewest ? color : '#475569'};">${meanVal}</b>
+            </span>
+            <span title="平均 2σ" style="color:#64748b;">
+              2σ&nbsp;<b style="color:${color};">${sigmaVal}</b>
+            </span>
+          </span>
+        </div>`;
+      }).join('');
+    }
+
+    function updateChartLabels() {
+      const groups   = _cfg.groups    || 5;
+      const groupMin = _cfg.group_min || 15;
+      const total    = groups * groupMin;
+      document.getElementById('card-time-label').textContent = `— 最近 ${total} 分鐘 —`;
+      const hdr1 = document.querySelector('.chart-section-header');
+      if (hdr1) hdr1.childNodes[0].textContent = `熱力圖（每格 ${_cfg.interval||1} 分鐘）`;
+      const cdfHdr = document.getElementById('cdf-header-label');
+      if (cdfHdr) cdfHdr.textContent = `各時段絕對差異 CDF（基準：最新 ${groupMin}min 均值）`;
+    }
+  </script>
+</body>
+</html>

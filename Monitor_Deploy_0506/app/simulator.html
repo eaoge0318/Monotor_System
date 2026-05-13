@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <title>資料模擬器</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif;
+      background: #f2f3f8; color: #222;
+      height: 100vh; overflow: hidden; display: flex; padding: 16px;
+    }
+    .panel {
+      flex: 1; background: #fff; border-radius: 12px;
+      box-shadow: 0 2px 12px rgba(0,0,0,.08);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+
+    /* Header */
+    .page-header {
+      display: flex; align-items: center; gap: 10px;
+      padding: 12px 20px; border-bottom: 1px solid #e8e9f0; flex-shrink: 0;
+    }
+    .page-icon  { font-size: 20px; }
+    .page-title { font-size: 17px; font-weight: 700; }
+    .status-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; margin-left: 8px;
+    }
+    .status-badge.running { background: #dcfce7; color: #16a34a; }
+    .status-badge.stopped { background: #f1f5f9; color: #94a3b8; }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+    .running .status-dot { background: #22c55e; animation: pulse 1.5s infinite; }
+    .stopped .status-dot { background: #cbd5e1; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+    /* Buttons */
+    .btn {
+      padding: 6px 16px; border-radius: 6px; font-size: 12px;
+      cursor: pointer; border: none; font-family: inherit; transition: background .12s; white-space: nowrap;
+    }
+    .btn-primary { background: #6c47ff; color: #fff; }
+    .btn-primary:hover { background: #5a39e0; }
+    .btn-outline { background: #fff; border: 1px solid #d0d3e0; color: #444; }
+    .btn-outline:hover { background: #f5f5f8; }
+    .btn-green { background: #16a34a; color: #fff; }
+    .btn-green:hover { background: #15803d; }
+    .btn-stop  { background: #dc2626; color: #fff; }
+    .btn-stop:hover { background: #b91c1c; }
+    .btn-sm { padding: 4px 10px; font-size: 11px; }
+    .btn:disabled { opacity: .5; cursor: default; }
+
+    /* Layout */
+    .body-wrap {
+      flex: 1; overflow-y: auto; padding: 20px;
+      display: grid; grid-template-columns: 380px 1fr; gap: 20px; align-content: start;
+    }
+
+    /* Card */
+    .card {
+      background: #f9f9fc; border: 1px solid #e8e9f0; border-radius: 10px;
+      padding: 18px 20px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .card-title { font-size: 13px; font-weight: 700; color: #333; margin-bottom: 2px; }
+
+    /* Form */
+    .form-group { display: flex; flex-direction: column; gap: 5px; }
+    .form-label { font-size: 12px; font-weight: 600; color: #555; }
+    .form-hint  { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+    .form-control {
+      padding: 8px 12px; border: 1px solid #d0d3e0; border-radius: 7px;
+      font-size: 13px; font-family: inherit; color: #333; background: #fff; outline: none; width: 100%;
+    }
+    .form-control:focus { border-color: #6c47ff; }
+    .select-wrap { position: relative; }
+    .select-wrap select { appearance: none; padding-right: 28px; }
+    .select-wrap::after {
+      content: '▼'; position: absolute; right: 10px; top: 50%;
+      transform: translateY(-50%); font-size: 9px; color: #888; pointer-events: none;
+    }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    /* Stats */
+    .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .stat-box {
+      background: #fff; border: 1px solid #e8e9f0; border-radius: 8px;
+      padding: 12px 14px; text-align: center;
+    }
+    .stat-val { font-size: 24px; font-weight: 700; color: #6c47ff; line-height: 1.1; }
+    .stat-lbl { font-size: 11px; color: #888; margin-top: 3px; }
+
+    /* Log / preview table */
+    .preview-wrap { flex: 1; overflow: auto; border: 1px solid #e8e9f0; border-radius: 8px; background: #fff; }
+    table.preview-tbl { width: 100%; border-collapse: collapse; font-size: 11px; }
+    table.preview-tbl thead th {
+      background: #fafafa; color: #666; font-weight: 600;
+      padding: 8px 10px; text-align: left; border-bottom: 1px solid #e8e9f0;
+      position: sticky; top: 0; z-index: 1; white-space: nowrap;
+    }
+    table.preview-tbl tbody td { padding: 6px 10px; border-bottom: 1px solid #f4f4f8; white-space: nowrap; }
+    table.preview-tbl tbody tr:hover { background: #f9f9ff; }
+
+    /* Status bar */
+    .err-box {
+      background: #fef2f2; border: 1px solid #fca5a5; border-radius: 7px;
+      padding: 10px 14px; font-size: 12px; color: #dc2626; display: none;
+    }
+    .info-box {
+      background: #f0fdf4; border: 1px solid #86efac; border-radius: 7px;
+      padding: 10px 14px; font-size: 12px; color: #16a34a; display: none;
+    }
+
+    .spinner {
+      display: inline-block; width: 12px; height: 12px;
+      border: 2px solid #e0e0f0; border-top-color: #6c47ff;
+      border-radius: 50%; animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-thumb { background: #d8d9e4; border-radius: 4px; }
+
+    .right-col { display: flex; flex-direction: column; gap: 14px; }
+    .preview-header { display: flex; align-items: center; justify-content: space-between; }
+    .preview-header h3 { font-size: 13px; font-weight: 700; color: #333; }
+  </style>
+</head>
+<body>
+<div class="panel">
+
+  <!-- Header -->
+  <div class="page-header">
+    <span class="page-icon">🎲</span>
+    <h1 class="page-title">資料模擬器</h1>
+    <div id="status-badge" class="status-badge stopped">
+      <span class="status-dot"></span>
+      <span id="status-text">已停止</span>
+    </div>
+    <div style="flex:1;"></div>
+    <button id="toggle-btn" class="btn btn-green" onclick="toggleSim()">▶ 開始模擬</button>
+  </div>
+
+  <div class="body-wrap">
+
+    <!-- Left: config card -->
+    <div style="display:flex;flex-direction:column;gap:14px;">
+      <div class="card">
+        <div class="card-title">模擬設定</div>
+
+        <!-- Connection -->
+        <div class="form-group">
+          <label class="form-label">資料庫連線 *</label>
+          <div class="select-wrap">
+            <select class="form-control" id="conn-sel" onchange="onConnChange()">
+              <option value="">選擇連線…</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Source table -->
+        <div class="form-group" id="table-group" style="display:none;">
+          <label class="form-label">來源資料表 *</label>
+          <div class="select-wrap">
+            <select class="form-control" id="table-sel" onchange="onTableChange()">
+              <option value="">選擇資料表…</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Time column -->
+        <div class="form-group" id="timecol-group" style="display:none;">
+          <label class="form-label">時間欄位 *</label>
+          <div class="select-wrap">
+            <select class="form-control" id="timecol-sel">
+              <option value="">選擇時間欄位…</option>
+            </select>
+          </div>
+          <span class="form-hint">此欄位的值將被替換為當下時間寫入目標資料表</span>
+        </div>
+
+        <!-- Target table -->
+        <div class="form-group" id="target-group" style="display:none;">
+          <label class="form-label">目標資料表名稱</label>
+          <input class="form-control" id="target-table" placeholder="留空則自動加 _sim 後綴" />
+          <span class="form-hint">不存在時自動建立（與來源相同結構）</span>
+        </div>
+
+        <!-- Interval + fetch limit -->
+        <div class="row2" id="adv-group" style="display:none;">
+          <div class="form-group">
+            <label class="form-label">插入間隔（秒）</label>
+            <input class="form-control" type="number" id="interval-sec" min="0.5" step="0.5" value="1" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">抓取筆數上限</label>
+            <input class="form-control" type="number" id="fetch-limit" min="100" step="100" value="1000" />
+          </div>
+        </div>
+
+        <div id="load-status" style="font-size:12px;color:#94a3b8;min-height:16px;"></div>
+        <div id="err-box"  class="err-box"></div>
+        <div id="info-box" class="info-box"></div>
+      </div>
+
+      <!-- Stats card -->
+      <div class="card" id="stats-card" style="display:none;">
+        <div class="card-title">執行狀態</div>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-val" id="stat-rows">0</div>
+            <div class="stat-lbl">已插入筆數</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" style="font-size:13px;padding-top:4px;" id="stat-last">—</div>
+            <div class="stat-lbl">最後插入時間</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-val" style="font-size:11px;padding-top:4px;word-break:break-all;" id="stat-target">—</div>
+            <div class="stat-lbl">目標資料表</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: live preview -->
+    <div class="right-col">
+      <div class="preview-header">
+        <h3>目標資料表預覽（最新 20 筆）</h3>
+        <button class="btn btn-outline btn-sm" onclick="loadPreview()">🔄 刷新</button>
+      </div>
+      <div class="preview-wrap" id="preview-wrap">
+        <div style="padding:40px;text-align:center;color:#aaa;font-size:13px;">啟動模擬後即可預覽目標資料表</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+let CONNECTIONS = [];
+let _tableMap   = {};
+let _simCfg     = null;
+let _pollTimer  = null;
+let _previewTimer = null;
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+async function init() {
+  await loadConnections();
+  await loadConfig();
+  pollStatus();
+}
+
+async function loadConnections() {
+  try {
+    CONNECTIONS = await (await fetch('/api/sim/connections')).json();
+    const sel = document.getElementById('conn-sel');
+    sel.innerHTML = '<option value="">選擇連線…</option>' +
+      CONNECTIONS.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  } catch(e) { showErr('載入連線失敗：' + e.message); }
+}
+
+async function loadConfig() {
+  try {
+    const cfg = await (await fetch('/api/sim/config')).json();
+    if (!cfg.connection_id) return;
+    _simCfg = cfg;
+
+    document.getElementById('conn-sel').value = cfg.connection_id;
+    if (cfg.interval_sec) document.getElementById('interval-sec').value = cfg.interval_sec;
+    if (cfg.fetch_limit)  document.getElementById('fetch-limit').value  = cfg.fetch_limit;
+    if (cfg.target_table) document.getElementById('target-table').value = cfg.target_table;
+
+    await loadTables(cfg.connection_id, cfg);
+  } catch(e) {}
+}
+
+// ── Status polling ─────────────────────────────────────────────────────────
+function pollStatus() {
+  setInterval(async () => {
+    try {
+      const d = await (await fetch('/api/sim/status')).json();
+      applyStatus(d);
+    } catch(e) {}
+  }, 2000);
+}
+
+function applyStatus(d) {
+  const running = d.running;
+  document.getElementById('status-badge').className = 'status-badge ' + (running ? 'running' : 'stopped');
+  document.getElementById('status-text').textContent = running ? '模擬中' : '已停止';
+  const btn = document.getElementById('toggle-btn');
+  btn.className   = 'btn ' + (running ? 'btn-stop' : 'btn-green');
+  btn.textContent = running ? '■ 停止模擬' : '▶ 開始模擬';
+
+  if (running || d.rows_inserted > 0) {
+    document.getElementById('stats-card').style.display = '';
+    document.getElementById('stat-rows').textContent   = d.rows_inserted ?? 0;
+    document.getElementById('stat-last').textContent   = d.last_at      ?? '—';
+    document.getElementById('stat-target').textContent = d.target_table  ?? '—';
+  }
+
+  if (d.error) showErr('模擬錯誤：' + d.error);
+}
+
+// ── Toggle ────────────────────────────────────────────────────────────────────
+async function toggleSim() {
+  const isRunning = document.getElementById('status-badge').classList.contains('running');
+  if (isRunning) {
+    try {
+      const d = await (await fetch('/api/sim/stop', { method: 'POST' })).json();
+      applyStatus(d);
+      clearInterval(_previewTimer); _previewTimer = null;
+    } catch(e) { showErr('停止失敗：' + e.message); }
+    return;
+  }
+
+  // Validate
+  const conn_id   = document.getElementById('conn-sel').value;
+  const tableKey  = document.getElementById('table-sel').value;
+  const time_col  = document.getElementById('timecol-sel').value;
+  if (!conn_id)  { showErr('請選擇資料庫連線'); return; }
+  if (!tableKey) { showErr('請選擇來源資料表'); return; }
+  if (!time_col) { showErr('請選擇時間欄位');   return; }
+
+  const tbl         = _tableMap[tableKey] || { schema: 'dbo', table: tableKey };
+  const target_table = document.getElementById('target-table').value.trim() || (tbl.table + '_sim');
+  const interval_sec = Math.max(0.5, parseFloat(document.getElementById('interval-sec').value) || 1);
+  const fetch_limit  = Math.max(100, parseInt(document.getElementById('fetch-limit').value) || 1000);
+
+  const cfg = {
+    connection_id: conn_id,
+    schema:        tbl.schema,
+    table:         tbl.table,
+    target_schema: tbl.schema,
+    target_table,
+    time_col,
+    interval_sec,
+    fetch_limit,
+  };
+
+  try {
+    hideErr();
+    const d = await (await fetch('/api/sim/start', {
+      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(cfg)
+    })).json();
+    if (d.error) { showErr(d.error); return; }
+    _simCfg = cfg;
+    applyStatus(d);
+    // Start auto-preview refresh
+    _previewTimer = setInterval(loadPreview, Math.max(2000, interval_sec * 3000));
+    setTimeout(loadPreview, 1500);
+    showInfo(`模擬中：每 ${interval_sec} 秒插入一筆，目標資料表：${tbl.schema}.${target_table}`);
+  } catch(e) { showErr('啟動失敗：' + e.message); }
+}
+
+// ── Connection → load tables ──────────────────────────────────────────────────
+async function onConnChange() {
+  _tableMap = {};
+  document.getElementById('table-group').style.display    = 'none';
+  document.getElementById('timecol-group').style.display  = 'none';
+  document.getElementById('target-group').style.display   = 'none';
+  document.getElementById('adv-group').style.display      = 'none';
+  document.getElementById('load-status').textContent      = '';
+  const conn_id = document.getElementById('conn-sel').value;
+  if (conn_id) await loadTables(conn_id, null);
+}
+
+async function loadTables(conn_id, existingCfg) {
+  const status = document.getElementById('load-status');
+  status.innerHTML = '<span class="spinner"></span> 載入資料表…';
+  try {
+    const d = await (await fetch('/api/sim/tables', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ connection_id: conn_id })
+    })).json();
+    if (d.error) throw new Error(d.error);
+
+    _tableMap = {};
+    const sel = document.getElementById('table-sel');
+    sel.innerHTML = '<option value="">選擇資料表…</option>' +
+      d.tables.map(t => {
+        const key = `${t.schema}|||${t.table}`;
+        _tableMap[key] = t;
+        const isSel = existingCfg && t.schema === existingCfg.schema && t.table === existingCfg.table;
+        return `<option value="${key}"${isSel?' selected':''}>${t.schema}.${t.table}</option>`;
+      }).join('');
+
+    document.getElementById('table-group').style.display = '';
+    status.textContent = '';
+
+    if (existingCfg?.table) await loadColumns(conn_id, existingCfg);
+  } catch(e) {
+    status.textContent = '載入失敗：' + e.message;
+  }
+}
+
+async function onTableChange() {
+  document.getElementById('timecol-group').style.display = 'none';
+  document.getElementById('target-group').style.display  = 'none';
+  document.getElementById('adv-group').style.display     = 'none';
+  const conn_id  = document.getElementById('conn-sel').value;
+  const key      = document.getElementById('table-sel').value;
+  if (key) await loadColumns(conn_id, null);
+}
+
+async function loadColumns(conn_id, existingCfg) {
+  const key = document.getElementById('table-sel').value;
+  if (!key || !conn_id) return;
+  const tbl    = _tableMap[key] || { schema: 'dbo', table: key };
+  const status = document.getElementById('load-status');
+  status.innerHTML = '<span class="spinner"></span> 載入欄位…';
+
+  try {
+    const d = await (await fetch('/api/sim/columns', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ connection_id: conn_id, schema: tbl.schema, table: tbl.table })
+    })).json();
+    if (d.error) throw new Error(d.error);
+
+    const timeSel = document.getElementById('timecol-sel');
+    timeSel.innerHTML = '<option value="">選擇時間欄位…</option>' +
+      d.columns.map(c => `<option value="${c}"${c===existingCfg?.time_col?' selected':''}>${c}</option>`).join('');
+
+    // Default target table
+    if (!existingCfg?.target_table)
+      document.getElementById('target-table').value = tbl.table + '_sim';
+    else
+      document.getElementById('target-table').value = existingCfg.target_table;
+
+    document.getElementById('timecol-group').style.display = '';
+    document.getElementById('target-group').style.display  = '';
+    document.getElementById('adv-group').style.display     = '';
+    status.textContent = `✓ 已載入 ${d.columns.length} 個欄位`;
+  } catch(e) {
+    status.textContent = '載入欄位失敗：' + e.message;
+  }
+}
+
+// ── Preview ────────────────────────────────────────────────────────────────────
+async function loadPreview() {
+  if (!_simCfg) return;
+  const cfg = _simCfg;
+  try {
+    const d = await (await fetch('/api/sim/preview', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        connection_id: cfg.connection_id,
+        schema:        cfg.target_schema || cfg.schema,
+        target_schema: cfg.target_schema || cfg.schema,
+        target_table:  cfg.target_table,
+        limit:         20,
+      })
+    })).json();
+
+    const wrap = document.getElementById('preview-wrap');
+    if (d.error) { wrap.innerHTML = `<div style="padding:20px;color:#dc2626;font-size:12px;">預覽失敗：${esc(d.error)}</div>`; return; }
+    if (!d.exists) { wrap.innerHTML = `<div style="padding:20px;color:#aaa;font-size:12px;">目標資料表尚未建立（啟動後自動建立）</div>`; return; }
+    if (!d.rows.length) { wrap.innerHTML = `<div style="padding:20px;color:#aaa;font-size:12px;">目標資料表尚無資料</div>`; return; }
+
+    const cols = d.columns;
+    wrap.innerHTML = `
+      <table class="preview-tbl">
+        <thead><tr>${cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead>
+        <tbody>${d.rows.map(r=>`<tr>${cols.map(c=>`<td>${r[c]??''}</td>`).join('')}</tr>`).join('')}</tbody>
+      </table>`;
+  } catch(e) {}
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function showErr(msg) {
+  const b = document.getElementById('err-box');
+  b.textContent = msg; b.style.display = '';
+  document.getElementById('info-box').style.display = 'none';
+}
+function showInfo(msg) {
+  const b = document.getElementById('info-box');
+  b.textContent = msg; b.style.display = '';
+  document.getElementById('err-box').style.display = 'none';
+}
+function hideErr() {
+  document.getElementById('err-box').style.display  = 'none';
+  document.getElementById('info-box').style.display = 'none';
+}
+function esc(s) {
+  return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <title>資料來源設定</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', 'Microsoft JhengHei', sans-serif; background: #f2f3f8; color: #222; min-height: 100vh; padding: 20px; }
+
+    .shell {
+      max-width: 860px; margin: 0 auto; background: #fff; border-radius: 12px;
+      box-shadow: 0 4px 20px rgba(0,0,0,.1); display: flex; flex-direction: column; overflow: hidden;
+    }
+    .head {
+      display: flex; align-items: center; gap: 10px;
+      padding: 14px 22px; border-bottom: 1px solid #f0f0f5; background: #fafafa;
+    }
+    .head h1 { font-size: 15px; font-weight: 700; flex: 1; }
+    .head .x { background: none; border: none; font-size: 13px; color: #888; cursor: pointer; padding: 5px 10px; border-radius: 6px; font-family: inherit; }
+    .head .x:hover { background: #f0f0f5; }
+
+    /* Two-column body */
+    .body-row { display: flex; min-height: 0; }
+
+    /* Left: config list */
+    .cfg-list {
+      width: 168px; flex-shrink: 0; border-right: 1px solid #f0f0f5;
+      display: flex; flex-direction: column; background: #fafbff;
+    }
+    .cfg-list-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 12px 8px; font-size: 11px; font-weight: 700; color: #94a3b8;
+      letter-spacing: .4px; text-transform: uppercase;
+    }
+    .btn-new-cfg {
+      font-size: 18px; line-height: 1; color: #6c47ff; background: none;
+      border: none; cursor: pointer; padding: 0 2px; border-radius: 4px;
+    }
+    .btn-new-cfg:hover { background: #f0eeff; }
+    .cfg-item {
+      display: flex; align-items: center; padding: 9px 12px; cursor: pointer;
+      font-size: 13px; border-left: 3px solid transparent; gap: 6px; position: relative;
+    }
+    .cfg-item:hover { background: #f4f4fb; }
+    .cfg-item.active { background: #f0eeff; border-left-color: #6c47ff; font-weight: 600; color: #6c47ff; }
+    .cfg-item .cfg-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cfg-item input.rename-input {
+      flex: 1; font-size: 13px; font-family: inherit; border: 1px solid #6c47ff;
+      border-radius: 4px; padding: 2px 6px; outline: none; color: #333;
+    }
+    .btn-del-cfg {
+      opacity: 0; font-size: 13px; color: #ccc; background: none; border: none;
+      cursor: pointer; padding: 0 2px; border-radius: 3px; flex-shrink: 0;
+    }
+    .cfg-item:hover .btn-del-cfg { opacity: 1; }
+    .btn-del-cfg:hover { color: #f87171; }
+
+    /* Right: form */
+    .cfg-form { flex: 1; overflow-y: auto; }
+
+    .src { border-bottom: 1px solid #f0f0f5; padding: 18px 22px; }
+    .src-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: #1e293b; margin-bottom: 14px; }
+    .badge { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 10px; background: #f0eeff; color: #6c47ff; }
+    .desc { font-size: 11px; color: #94a3b8; font-weight: 400; }
+    .row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .row:last-child { margin-bottom: 0; }
+    .row label { width: 72px; font-size: 11px; font-weight: 600; color: #64748b; flex-shrink: 0; }
+    select, input[type="text"] { padding: 7px 10px; border: 1px solid #e0e0ea; border-radius: 6px; font-size: 13px; font-family: inherit; color: #333; background: #fafafa; outline: none; }
+    select { cursor: pointer; }
+    select:focus, input[type="text"]:focus { border-color: #6c47ff; box-shadow: 0 0 0 2px rgba(108,71,255,.1); }
+    select:disabled, input[type="text"]:disabled { background: #f4f4f8; color: #aaa; cursor: default; }
+    .row select.flex { flex: 1; }
+    .btn-detail { padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; border: 1px solid #d0d3e0; background: #fff; color: #6c47ff; font-family: inherit; white-space: nowrap; flex-shrink: 0; }
+    .btn-detail:hover { background: #f0eeff; border-color: #6c47ff; }
+    .btn-detail:disabled { color: #bbb; border-color: #e0e0ea; cursor: default; background: #fafafa; }
+    .col-grid { display: none; margin-top: 10px; background: #f8f8fc; border-radius: 8px; padding: 14px 16px; border: 1px solid #ebebf5; }
+    .col-grid.visible { display: block; }
+    .section-label { font-size: 10px; font-weight: 700; color: #94a3b8; letter-spacing: .5px; text-transform: uppercase; margin-bottom: 10px; margin-top: 14px; display: flex; align-items: center; gap: 8px; }
+    .section-label:first-child { margin-top: 0; }
+    .btn-add { padding: 2px 10px; border-radius: 5px; font-size: 11px; cursor: pointer; border: 1px dashed #6c47ff; background: transparent; color: #6c47ff; font-family: inherit; }
+    .btn-add:hover { background: #f0eeff; }
+    .extra-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .alias-input { width: 100px; flex-shrink: 0; }
+    .col-select { flex: 1; }
+    .btn-rm { width: 26px; height: 26px; border-radius: 5px; border: 1px solid #e0e0ea; background: #fff; color: #999; font-size: 14px; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-family: inherit; }
+    .btn-rm:hover { background: #fff0f0; border-color: #f87171; color: #f87171; }
+    .no-extra { font-size: 12px; color: #aaa; padding: 4px 0 8px; }
+    .tag-input { flex: 1; padding: 7px 10px; border: 1px solid #e0e0ea; border-radius: 6px; font-size: 13px; font-family: inherit; }
+    .tag-input:focus { border-color: #6c47ff; outline: none; box-shadow: 0 0 0 2px rgba(108,71,255,.1); }
+    .interval-input { width: 70px; padding: 7px 10px; border: 1px solid #e0e0ea; border-radius: 6px; font-size: 13px; font-family: inherit; }
+
+    .empty-form { padding: 48px 22px; text-align: center; color: #aaa; font-size: 13px; }
+
+    .foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 14px 22px; border-top: 1px solid #f0f0f5; background: #fafafa; }
+    .btn { padding: 7px 18px; border-radius: 7px; font-size: 13px; cursor: pointer; border: none; font-family: inherit; }
+    .btn-cancel { background: #fff; border: 1px solid #d0d3e0; color: #555; }
+    .btn-cancel:hover { background: #f5f5f8; }
+    .btn-save { background: #6c47ff; color: #fff; }
+    .btn-save:hover { background: #5a39e0; }
+
+    .toast { display: none; position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1e293b; color: #fff; padding: 10px 20px; border-radius: 8px; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.2); z-index: 999; white-space: nowrap; }
+    .toast.show { display: block; animation: up .2s ease; }
+    @keyframes up { from { opacity:0; transform:translateX(-50%) translateY(8px); } to { opacity:1; transform:translateX(-50%) translateY(0); } }
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-thumb { background: #d8d9e4; border-radius: 4px; }
+  </style>
+</head>
+<body>
+<div class="shell">
+
+  <div class="head">
+    <span>⚙</span>
+    <h1>資料來源設定</h1>
+    <button class="x" onclick="window.close()">✕ 關閉</button>
+  </div>
+
+  <div class="body-row">
+
+    <!-- Left: config list -->
+    <div class="cfg-list">
+      <div class="cfg-list-head">
+        設定檔
+        <button class="btn-new-cfg" title="新增設定" onclick="addConfig()">＋</button>
+      </div>
+      <div id="cfg-items"></div>
+    </div>
+
+    <!-- Right: form -->
+    <div class="cfg-form" id="cfg-form">
+      <div class="empty-form">請從左側選擇或新增設定檔</div>
+    </div>
+
+  </div>
+
+  <div class="foot">
+    <button class="btn btn-cancel" onclick="window.close()">取消</button>
+    <button class="btn btn-save" onclick="save()">💾 儲存</button>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const FIXED = [
+  ['start_time', 'end_time', 'roll'],
+  ['time_col', 'roll', 'value'],
+  ['time_col'],
+];
+const _cols = [[], [], []];
+
+let _configs   = [];   // all configs
+let _activeIdx = -1;   // index into _configs
+let _conns     = [];   // all DB connections
+
+// ── Config list UI ────────────────────────────────────────────────────────
+function renderCfgList() {
+  const el = document.getElementById('cfg-items');
+  el.innerHTML = '';
+  _configs.forEach((cfg, i) => {
+    const div = document.createElement('div');
+    div.className = 'cfg-item' + (i === _activeIdx ? ' active' : '');
+    div.dataset.idx = i;
+    div.innerHTML = `
+      <span class="cfg-name" title="${cfg.name}">${cfg.name}</span>
+      <button class="btn-del-cfg" title="刪除" onclick="deleteConfig(event,${i})">✕</button>
+    `;
+    div.addEventListener('click', () => switchConfig(i));
+    div.querySelector('.cfg-name').addEventListener('dblclick', e => startRename(e, i));
+    el.appendChild(div);
+  });
+}
+
+function startRename(e, i) {
+  e.stopPropagation();
+  const nameEl = e.target;
+  const input  = document.createElement('input');
+  input.className = 'rename-input';
+  input.value = _configs[i].name;
+  nameEl.replaceWith(input);
+  input.focus(); input.select();
+  const finish = () => {
+    const newName = input.value.trim() || _configs[i].name;
+    _configs[i].name = newName;
+    renderCfgList();
+  };
+  input.addEventListener('blur', finish);
+  input.addEventListener('keydown', e2 => { if (e2.key === 'Enter') finish(); if (e2.key === 'Escape') { _configs[i].name = _configs[i].name; renderCfgList(); } });
+}
+
+function addConfig() {
+  const id = 'cfg_' + Date.now();
+  _configs.push({ id, name: '新設定', sources: [], chart_range: { cd: { min: 5, max: 11 }, md: { min: 5, max: 11 } } });
+  switchConfig(_configs.length - 1);
+  // auto-start rename
+  setTimeout(() => {
+    const items = document.querySelectorAll('.cfg-item');
+    const nameEl = items[_configs.length - 1]?.querySelector('.cfg-name');
+    if (nameEl) startRename({ target: nameEl, stopPropagation: () => {} }, _configs.length - 1);
+  }, 50);
+}
+
+function deleteConfig(e, i) {
+  e.stopPropagation();
+  if (_configs.length <= 1) { showToast('⚠ 至少需要保留一個設定'); return; }
+  if (!confirm(`確定刪除「${_configs[i].name}」？`)) return;
+  _configs.splice(i, 1);
+  _activeIdx = Math.min(_activeIdx, _configs.length - 1);
+  renderCfgList();
+  loadFormFromActive();
+}
+
+async function switchConfig(i) {
+  if (_activeIdx === i) return;
+  if (_activeIdx >= 0) gatherFormToActive();
+  _activeIdx = i;
+  renderCfgList();
+  await loadFormFromActive();
+}
+
+// ── Form rendering ────────────────────────────────────────────────────────
+const FORM_HTML = `
+  <!-- 主表 -->
+  <div class="src">
+    <div class="src-title"><span class="badge">主表</span>🗃 頭部資料<span class="desc">紙機、紙別、基重、原紙號碼</span></div>
+    <div class="row"><label>連線</label><select id="conn-0" class="flex" onchange="onConnChange(0)"><option value="">— 選擇連線 —</option></select></div>
+    <div class="row">
+      <label>資料表</label>
+      <select id="table-0" class="flex" disabled onchange="onTableChange(0)"><option value="">— 先選擇連線 —</option></select>
+      <button class="btn-detail" id="detail-btn-0" disabled onclick="toggleDetail(0)">詳細 ▾</button>
+    </div>
+    <div class="col-grid" id="cols-0">
+      <div class="section-label">必要欄位</div>
+      <div class="row"><label>開始時間</label><select id="col-0-start_time" class="flex" disabled><option value="">—</option></select></div>
+      <div class="row"><label>結束時間</label><select id="col-0-end_time" class="flex" disabled><option value="">—</option></select></div>
+      <div class="row"><label>原紙號碼</label><select id="col-0-roll" class="flex" disabled><option value="">—</option></select></div>
+      <div class="section-label">資料欄位<button class="btn-add" onclick="addExtraField(0)">+ 新增</button></div>
+      <div id="extra-0"></div>
+    </div>
+  </div>
+  <!-- CD向 -->
+  <div class="src">
+    <div class="src-title"><span class="badge">CD 向</span>📊 CD 向水分<span class="desc">平均值、2σ</span></div>
+    <div class="row"><label>連線</label><select id="conn-1" class="flex" onchange="onConnChange(1)"><option value="">— 選擇連線 —</option></select></div>
+    <div class="row">
+      <label>資料表</label>
+      <select id="table-1" class="flex" disabled onchange="onTableChange(1)"><option value="">— 先選擇連線 —</option></select>
+      <button class="btn-detail" id="detail-btn-1" disabled onclick="toggleDetail(1)">詳細 ▾</button>
+    </div>
+    <div class="col-grid" id="cols-1">
+      <div class="section-label">必要欄位</div>
+      <div class="row"><label>時間欄</label><select id="col-1-time_col" class="flex" disabled><option value="">—</option></select></div>
+      <div class="row"><label>原紙號碼</label><select id="col-1-roll" class="flex" disabled><option value="">—</option></select></div>
+      <div class="row"><label>水分值(JSON)</label><select id="col-1-value" class="flex" disabled><option value="">—</option></select></div>
+      <div class="section-label">資料欄位<button class="btn-add" onclick="addExtraField(1)">+ 新增</button></div>
+      <div id="extra-1"></div>
+      <div class="section-label" style="margin-top:8px">圖表 Y 軸範圍</div>
+      <div class="row">
+        <label>最小值</label>
+        <input type="number" id="cd-ymin" step="any" placeholder="自動" style="width:90px;padding:5px 8px;border:1px solid #dde1ea;border-radius:6px;font-size:13px" />
+        <span style="font-size:12px;color:#94a3b8;flex-shrink:0;margin:0 6px">～</span>
+        <label style="width:auto">最大值</label>
+        <input type="number" id="cd-ymax" step="any" placeholder="自動" style="width:90px;padding:5px 8px;border:1px solid #dde1ea;border-radius:6px;font-size:13px" />
+      </div>
+    </div>
+  </div>
+  <!-- MD向 -->
+  <div class="src">
+    <div class="src-title"><span class="badge">MD 向</span>📉 MD 向水分<span class="desc">每分鐘平均 → 2σ</span></div>
+    <div class="row"><label>連線</label><select id="conn-2" class="flex" onchange="onConnChange(2)"><option value="">— 選擇連線 —</option></select></div>
+    <div class="row">
+      <label>資料表</label>
+      <select id="table-2" class="flex" disabled onchange="onTableChange(2)"><option value="">— 先選擇連線 —</option></select>
+      <button class="btn-detail" id="detail-btn-2" disabled onclick="toggleDetail(2)">詳細 ▾</button>
+    </div>
+    <div class="col-grid" id="cols-2">
+      <div class="section-label">必要欄位</div>
+      <div class="row"><label>時間欄</label><select id="col-2-time_col" class="flex" disabled><option value="">—</option></select></div>
+      <div class="row">
+        <label>Tag 範圍</label>
+        <input type="text" id="col-2-tag_start" placeholder="tag029" class="tag-input" />
+        <span style="color:#94a3b8;font-size:13px;flex-shrink:0">～</span>
+        <input type="text" id="col-2-tag_end" placeholder="tag484" class="tag-input" />
+      </div>
+      <div class="row">
+        <label>時間區間</label>
+        <input type="number" id="col-2-interval_min" value="1" min="1" max="60" class="interval-input" />
+        <span style="font-size:12px;color:#64748b;flex-shrink:0">分鐘</span>
+      </div>
+      <div class="row" style="margin-top:4px;">
+        <label style="color:#64748b;">CD 方向</label>
+        <label style="display:flex;align-items:center;gap:7px;font-size:13px;color:#475569;cursor:pointer;font-weight:normal;">
+          <input type="checkbox" id="col-2-cd_reverse"
+            style="width:15px;height:15px;accent-color:#6c47ff;cursor:pointer;">
+          反轉（tag_end 在左側）
+        </label>
+      </div>
+      <div class="section-label" style="margin-top:8px">圖表 Y 軸範圍</div>
+      <div class="row">
+        <label>最小值</label>
+        <input type="number" id="md-ymin" step="any" placeholder="自動" style="width:90px;padding:5px 8px;border:1px solid #dde1ea;border-radius:6px;font-size:13px" />
+        <span style="font-size:12px;color:#94a3b8;flex-shrink:0;margin:0 6px">～</span>
+        <label style="width:auto">最大值</label>
+        <input type="number" id="md-ymax" step="any" placeholder="自動" style="width:90px;padding:5px 8px;border:1px solid #dde1ea;border-radius:6px;font-size:13px" />
+      </div>
+      <div class="row" style="margin-top:6px">
+        <label></label>
+        <button onclick="clearMdCache()" style="padding:5px 12px;font-size:12px;border:1px solid #c0392b;color:#c0392b;background:#fff;border-radius:6px;cursor:pointer;">🗑 清除 MD 快取</button>
+        <span id="cache-status" style="font-size:11px;color:#64748b;flex-shrink:0"></span>
+      </div>
+    </div>
+  </div>
+`;
+
+function renderForm() {
+  document.getElementById('cfg-form').innerHTML = FORM_HTML;
+  const connOpts = _conns.map(c => `<option value="${c.id}">${c.name} (${c.server} / ${c.database})</option>`).join('');
+  [0,1,2].forEach(i => document.getElementById(`conn-${i}`).insertAdjacentHTML('beforeend', connOpts));
+  _cols[0] = []; _cols[1] = []; _cols[2] = [];
+}
+
+async function loadFormFromActive() {
+  if (_activeIdx < 0) { document.getElementById('cfg-form').innerHTML = '<div class="empty-form">請從左側選擇或新增設定檔</div>'; return; }
+  renderForm();
+  const cfg = _configs[_activeIdx];
+  const cr = cfg.chart_range || {};
+  if (cr.cd?.min != null) document.getElementById('cd-ymin').value = cr.cd.min;
+  if (cr.cd?.max != null) document.getElementById('cd-ymax').value = cr.cd.max;
+  if (cr.md?.min != null) document.getElementById('md-ymin').value = cr.md.min;
+  if (cr.md?.max != null) document.getElementById('md-ymax').value = cr.md.max;
+
+  const sources = cfg.sources || [];
+  for (let i = 0; i < sources.length; i++) {
+    const src = sources[i];
+    if (!src?.connection_id) continue;
+    document.getElementById(`conn-${i}`).value = src.connection_id;
+    await onConnChange(i);
+    if (src.table) {
+      const full = `${src.schema || 'dbo'}.${src.table}`;
+      document.getElementById(`table-${i}`).value = full;
+      await onTableChange(i);
+      Object.entries(src.columns || {}).forEach(([k, v]) => {
+        const el = document.getElementById(`col-${i}-${k}`); if (el) el.value = v;
+      });
+      if (i === 2) {
+        if (src.tag_start)    document.getElementById('col-2-tag_start').value    = src.tag_start;
+        if (src.tag_end)      document.getElementById('col-2-tag_end').value      = src.tag_end;
+        if (src.interval_min) document.getElementById('col-2-interval_min').value = src.interval_min;
+        document.getElementById('col-2-cd_reverse').checked = !!src.cd_reverse;
+      } else {
+        (src.extra_columns || []).forEach(ec => addExtraField(i, ec.alias, ec.column));
+      }
+      const hasSaved = Object.values(src.columns||{}).some(v=>v) || (i!==2&&(src.extra_columns||[]).length) || (i===2&&(src.tag_start||src.tag_end));
+      if (hasSaved) {
+        document.getElementById(`cols-${i}`).classList.add('visible');
+        document.getElementById(`detail-btn-${i}`).textContent = '詳細 ▴';
+      }
+    }
+  }
+}
+
+function gatherFormToActive() {
+  if (_activeIdx < 0) return;
+  const sources = [];
+  for (let i = 0; i < 3; i++) {
+    const connEl  = document.getElementById(`conn-${i}`); if (!connEl) continue;
+    const conn_id = connEl.value;
+    const tableEl = document.getElementById(`table-${i}`); if (!tableEl) continue;
+    const full    = tableEl.value;
+    if (!conn_id || !full) continue;
+    const parts = full.split('.');
+    const src = { connection_id: conn_id, schema: parts[0], table: parts.slice(1).join('.'), columns: {} };
+    FIXED[i].forEach(f => { const el = document.getElementById(`col-${i}-${f}`); if (el) src.columns[f] = el.value || ''; });
+    if (i === 2) {
+      src.tag_start    = document.getElementById('col-2-tag_start')?.value.trim() || '';
+      src.tag_end      = document.getElementById('col-2-tag_end')?.value.trim() || '';
+      src.interval_min = parseInt(document.getElementById('col-2-interval_min')?.value) || 1;
+      src.cd_reverse   = document.getElementById('col-2-cd_reverse')?.checked || false;
+    } else {
+      src.extra_columns = [];
+      document.querySelectorAll(`#extra-${i} .extra-row`).forEach(row => {
+        const alias = row.querySelector('.alias-input').value.trim();
+        const col   = row.querySelector('.col-select').value;
+        if (alias && col) src.extra_columns.push({ alias, column: col });
+      });
+    }
+    sources.push(src);
+  }
+  const parseOpt = id => { const v = parseFloat(document.getElementById(id)?.value); return isNaN(v) ? null : v; };
+  _configs[_activeIdx].sources = sources;
+  _configs[_activeIdx].chart_range = {
+    cd: { min: parseOpt('cd-ymin'), max: parseOpt('cd-ymax') },
+    md: { min: parseOpt('md-ymin'), max: parseOpt('md-ymax') },
+  };
+}
+
+// ── Form controls ─────────────────────────────────────────────────────────
+function toggleDetail(i) {
+  const grid = document.getElementById(`cols-${i}`);
+  const btn  = document.getElementById(`detail-btn-${i}`);
+  const open = grid.classList.toggle('visible');
+  btn.textContent = open ? '詳細 ▴' : '詳細 ▾';
+}
+
+async function onConnChange(i) {
+  const connId   = document.getElementById(`conn-${i}`).value;
+  const tableSel = document.getElementById(`table-${i}`);
+  const detBtn   = document.getElementById(`detail-btn-${i}`);
+  tableSel.innerHTML = '<option value="">— 載入中… —</option>';
+  tableSel.disabled  = true; detBtn.disabled = true; detBtn.textContent = '詳細 ▾';
+  document.getElementById(`cols-${i}`).classList.remove('visible');
+  if (!connId) { tableSel.innerHTML = '<option value="">— 先選擇連線 —</option>'; return; }
+  try {
+    const r = await fetch('/api/db/tables', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({connection_id:connId}) });
+    const d = await r.json(); if (d.error) throw new Error(d.error);
+    const items = [...(d.tables||[]),...(d.views||[])];
+    tableSel.innerHTML = '<option value="">— 選擇資料表 —</option>' + items.map(t=>`<option value="${t.full}">${t.full}</option>`).join('');
+    tableSel.disabled = false;
+  } catch(e) { tableSel.innerHTML = `<option value="">❌ ${e.message}</option>`; }
+}
+
+async function onTableChange(i) {
+  const connId = document.getElementById(`conn-${i}`).value;
+  const full   = document.getElementById(`table-${i}`).value;
+  const detBtn = document.getElementById(`detail-btn-${i}`);
+  document.getElementById(`cols-${i}`).classList.remove('visible');
+  detBtn.disabled = true; detBtn.textContent = '詳細 ▾'; _cols[i] = [];
+  FIXED[i].forEach(f => { const sel = document.getElementById(`col-${i}-${f}`); if (sel) { sel.innerHTML = '<option value="">—</option>'; sel.disabled = true; } });
+  const extraEl = document.getElementById(`extra-${i}`); if (extraEl) extraEl.innerHTML = '';
+  if (!connId || !full) return;
+  const parts = full.split('.');
+  try {
+    const r = await fetch('/api/db/columns', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({connection_id:connId, schema:parts[0], table:parts.slice(1).join('.')}) });
+    const d = await r.json(); if (d.error) throw new Error(d.error);
+    _cols[i] = d.columns;
+    const opts = d.columns.map(c=>`<option value="${c.name}">${c.name} (${c.type})</option>`).join('');
+    FIXED[i].forEach(f => { const sel = document.getElementById(`col-${i}-${f}`); if (sel) { sel.innerHTML='<option value="">— 選擇 —</option>'+opts; sel.disabled=false; } });
+    detBtn.disabled = false;
+  } catch(e) { showToast('❌ 載入欄位失敗: '+e.message,3000); }
+}
+
+function addExtraField(i, alias='', colVal='') {
+  const container = document.getElementById(`extra-${i}`); if (!container) return;
+  const opts = _cols[i].map(c=>`<option value="${c.name}" ${c.name===colVal?'selected':''}>${c.name} (${c.type})</option>`).join('');
+  const row = document.createElement('div'); row.className='extra-row';
+  row.innerHTML = `<input type="text" class="alias-input" placeholder="別名" value="${alias}" /><select class="col-select flex"><option value="">— 選擇欄位 —</option>${opts}</select><button class="btn-rm" onclick="this.parentElement.remove()" title="刪除">×</button>`;
+  container.appendChild(row);
+}
+
+// ── Save ──────────────────────────────────────────────────────────────────
+async function clearMdCache() {
+  if (!confirm('確定清除 MD 向快取？')) return;
+  const st = document.getElementById('cache-status'); st.textContent = '清除中…';
+  const r = await fetch('/api/moisture/clear_cache', { method:'POST' });
+  st.textContent = r.ok ? '✓ 已清除' : '✗ 失敗';
+  setTimeout(() => { st.textContent = ''; }, 3000);
+}
+
+async function save() {
+  gatherFormToActive();
+  if (!_configs.length) { showToast('⚠ 請先新增設定'); return; }
+  try {
+    const r = await fetch('/api/moisture/config', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ configs: _configs })
+    });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error||'儲存失敗');
+    localStorage.setItem('moisture_config_saved', Date.now());
+    showToast('✅ 儲存成功', 1500);
+    setTimeout(() => window.close(), 1600);
+  } catch(e) { showToast('❌ '+e.message, 3000); }
+}
+
+function showToast(msg, ms=2000) {
+  const t = document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), ms);
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────
+async function init() {
+  try {
+    const r = await fetch('/api/db/connections');
+    _conns = (await r.json()).connections || [];
+  } catch(e) {}
+
+  try {
+    const r = await fetch('/api/moisture/config');
+    const d = await r.json();
+    _configs = d.configs || [];
+  } catch(e) {}
+
+  if (_configs.length) {
+    _activeIdx = 0;
+    renderCfgList();
+    await loadFormFromActive();
+  } else {
+    renderCfgList();
+  }
+}
+
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>即時監控系統</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="layout">
+
+    <!-- Left Nav -->
+    <nav class="nav">
+      <div class="nav-top">
+        <div class="avatar">S</div>
+        <button class="hamburger">&#9776;</button>
+      </div>
+
+      <ul class="nav-menu">
+        <li class="nav-item active" data-src="monitor.html">
+          <span class="nav-icon">🔔</span>
+          <span class="nav-text">超規監控</span>
+        </li>
+        <li class="nav-item" data-src="moisture_monitor.html">
+          <span class="nav-icon">💧</span>
+          <span class="nav-text">水分 Profile 監控</span>
+        </li>
+      </ul>
+
+      <div class="nav-bottom">
+        <button class="nav-db-btn" onclick="openDbSettings()" title="資料庫設定">
+          <span class="nav-icon">🗄️</span>
+          <span class="nav-text">資料庫設定</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- 疊放兩個 iframe，用 visibility 切換，計時器不會被節流 -->
+    <div class="frame-container">
+      <iframe id="frame-monitor.html"          src="monitor.html"          class="active-frame"></iframe>
+      <iframe id="frame-moisture_monitor.html" src="moisture_monitor.html"></iframe>
+    </div>
+  </div>
+
+  <script>
+    document.querySelectorAll('.nav-item[data-src]').forEach(item => {
+      item.addEventListener('click', () => {
+        document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+        item.classList.add('active');
+        document.querySelectorAll('.frame-container iframe').forEach(f => f.classList.remove('active-frame'));
+        document.getElementById('frame-' + item.dataset.src).classList.add('active-frame');
+      });
+    });
+
+    document.querySelector('.hamburger').addEventListener('click', () => {
+      document.querySelector('.nav').classList.toggle('collapsed');
+    });
+
+    function openDbSettings() {
+      window.open('db_query.html', 'db_settings',
+        'width=1280,height=820,resizable=yes,scrollbars=yes,status=no,toolbar=no,menubar=no');
+    }
+  </script>
+</body>
+</html>
